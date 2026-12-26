@@ -15,6 +15,8 @@ import {
   slowDownStickers,
 } from "./slow_pictures";
 
+const M110_FOOTER = [0x1f, 0xf0, 0x05, 0x00, 0x1f, 0xf0, 0x03, 0x00];
+
 async function openWithPhoto(app: Fomeprint): Promise<void> {
   await app.open();
   await app.takePhoto();
@@ -27,18 +29,18 @@ const bytesAtPrinter = (page: Page): Promise<number[]> =>
 const isConnected = (page: Page): Promise<boolean> =>
   page.evaluate(() => window.pretendBluetooth.printer.gatt.connected);
 
-/** Waits for the last command, which moves the paper on, and the app's word. */
+/** Waits for the M110's last command, which ends the print, and the app's word. */
 async function isPrinted(app: Fomeprint): Promise<void> {
   await expect
     .poll(
       () =>
         app.page.evaluate(() => {
           const last = window.pretendBluetooth.printer.writes.at(-1);
-          return last && [...last.bytes].slice(0, 2);
+          return last && [...last.bytes];
         }),
       { timeout: 60_000 },
     )
-    .toEqual([0x1b, 0x4a]);
+    .toEqual(M110_FOOTER);
   await expect(app.status).not.toContainText("Printing");
 }
 
@@ -55,7 +57,7 @@ async function printsAgain(app: Fomeprint): Promise<void> {
   await isPrinted(app);
   const print = readPrint(await bytesAtPrinter(app.page));
   expect([print.widthDots, print.heightDots]).toEqual([384, 384]);
-  expect(print.after).toHaveLength(3);
+  expect(print.after).toEqual(M110_FOOTER);
 }
 
 test("take a photo, add a sticker, move and turn it, choose paper, print", async ({
@@ -86,8 +88,13 @@ test("take a photo, add a sticker, move and turn it, choose paper, print", async
   const print = readPrint(await bytesAtPrinter(page));
   expect(print.widthDots).toBe(384); // the full width of the M110
   expect(Math.abs(print.heightDots - 384 * (30 / 50))).toBeLessThan(3);
-  expect(print.before.slice(0, 2)).toEqual([0x1b, 0x40]);
-  expect(print.after).toEqual([0x1b, 0x4a, 32]);
+  expect(print.before).toEqual([
+    ...[0x1b, 0x4e, 0x0d, 5], // speed
+    ...[0x1b, 0x4e, 0x04, 13], // density
+    ...[0x1f, 0x11, 0x0a], // labels with gaps
+  ]);
+  expect(print.after).toEqual(M110_FOOTER);
+  await expect(app.log).toContainText("Printer: M110 (M110 commands)");
 
   expectLight(print.picture.light(right), disc);
   const sticker = print.picture.light(left);

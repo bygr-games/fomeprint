@@ -256,7 +256,7 @@ export class PhomemoBluetoothPrinter {
     const widthBytes = getPrinterWidthBytes(deviceName);
     const size = fitToPrinterWidth(canvas.width, canvas.height, widthBytes);
     const picture = this.canvasToPicture(canvas, size.width, size.height);
-    const job = dotsToPrintJob(pictureToDots(picture));
+    const job = dotsToPrintJob(pictureToDots(picture), deviceName);
 
     this.setStatus({
       print: "printing",

@@ -4,6 +4,7 @@ import {
   getPhomemoBluetoothPrinter,
   type PhomemoPrinterStatus,
 } from "../../printing/phomemo_bluetooth_printer";
+import { isM110 } from "../../printing/dots_to_bytes";
 import { executeCommand } from "../../../ktu/helpers/commands_manager";
 import { IconBack, IconDownload, IconPrint } from "../../helpers/icons";
 import { SetFomeprintStageCommand } from "../../commands/fomeprint/set_fomeprint_stage_command";
@@ -187,6 +188,7 @@ class Stage3 extends KTUComponent {
       const findingProblem = this.findProblemWithPictures();
       if (this.printerStatus.connection !== "connected") {
         await this.printer.connect();
+        this.logPrinterName();
       }
       const problem = await findingProblem;
       if (problem) {
@@ -210,6 +212,15 @@ class Stage3 extends KTUComponent {
       };
       this.reRender();
     }
+  }
+
+  /** So that guests can read out what their printer calls itself. */
+  private logPrinterName(): void {
+    const { deviceName } = this.printer.getStatus();
+    const commands = isM110(deviceName) ? "M110" : "general";
+    executeCommand(
+      new FireErrorMessageCommand(`Printer: ${deviceName} (${commands} commands)`),
+    );
   }
 
   private async handlePrintButton(): Promise<void> {

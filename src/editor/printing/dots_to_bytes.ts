@@ -16,8 +16,12 @@ export type PrintJob = {
   after: PrinterCommand[];
 };
 
-const DENSITY = 6;
+const DENSITY = 6; // from 1 to 8
 const FEED_DOTS = 32;
+
+const M110_SPEED = 5;
+const M110_DENSITY = 13; // from 1 to 15; meant to be as dark as 6 of 8 above
+const M110_LABELS_WITH_GAPS = 0x0a;
 
 const DEFAULT_PRINTER_WIDTH_BYTES = 48;
 const WIDE_PRINTER_WIDTH_BYTES = 72;
@@ -47,14 +51,37 @@ const CMD = {
     ]),
 };
 
+const M110_CMD = {
+  SPEED: (speed: number) => new Uint8Array([0x1b, 0x4e, 0x0d, speed & 0xff]),
+  DENSITY: (level: number) => new Uint8Array([0x1b, 0x4e, 0x04, level & 0xff]),
+  MEDIA_TYPE: (type: number) => new Uint8Array([0x1f, 0x11, type & 0xff]),
+  /** Ends the print and moves to the start of the next label. */
+  FOOTER: new Uint8Array([0x1f, 0xf0, 0x05, 0x00, 0x1f, 0xf0, 0x03, 0x00]),
+};
+
+// Printers of other models carry the model at the start of their Bluetooth name.
+const BRAND = "^(?:PHOMEMO|MR\\.IN)?[^A-Z0-9]*";
+const WIDE_MODEL = new RegExp(`${BRAND}(?:M2|PM241)`, "i");
+const OTHER_NARROW_MODEL = new RegExp(
+  `${BRAND}(?:M0[234]|T02|A30|P12|PM[- ]241|D30|D35|D50|D110|Q30)(?!\\d)`,
+  "i",
+);
+
 function densityToHeatTime(density: number): number {
   const clamped = Math.max(1, Math.min(8, Math.round(density)));
   return 50 + Math.round(((clamped - 1) / 7) * 90);
 }
 
 function looksWidePrinter(deviceName: string): boolean {
-  const upper = deviceName.toUpperCase();
-  return upper.includes("M2") || upper.includes("M26") || upper.includes("M22");
+  return WIDE_MODEL.test(deviceName);
+}
+
+/**
+ * An M110 can call itself something like a serial number, so every name that
+ * isn't known to be another model counts as an M110.
+ */
+export function isM110(deviceName: string): boolean {
+  return !looksWidePrinter(deviceName) && !OTHER_NARROW_MODEL.test(deviceName);
 }
 
 export function getPrinterWidthBytes(deviceName: string): number {
@@ -64,7 +91,25 @@ export function getPrinterWidthBytes(deviceName: string): number {
   return DEFAULT_PRINTER_WIDTH_BYTES;
 }
 
-export function dotsToPrintJob(dots: Dots): PrintJob {
+export function dotsToPrintJob(dots: Dots, deviceName: string): PrintJob {
+  const header: PrinterCommand = {
+    bytes: CMD.RASTER_HEADER(dots.widthBytes, dots.heightLines),
+    waitMs: 30,
+  };
+
+  if (isM110(deviceName)) {
+    return {
+      before: [
+        { bytes: M110_CMD.SPEED(M110_SPEED), waitMs: 30 },
+        { bytes: M110_CMD.DENSITY(M110_DENSITY), waitMs: 30 },
+        { bytes: M110_CMD.MEDIA_TYPE(M110_LABELS_WITH_GAPS), waitMs: 30 },
+        header,
+      ],
+      dots: { bytes: dots.data, waitMs: 300 },
+      after: [{ bytes: M110_CMD.FOOTER, waitMs: 500 }],
+    };
+  }
+
   return {
     before: [
       { bytes: CMD.INIT, waitMs: 100 },
@@ -73,10 +118,7 @@ export function dotsToPrintJob(dots: Dots): PrintJob {
         waitMs: 30,
       },
       { bytes: CMD.DENSITY(DENSITY), waitMs: 50 },
-      {
-        bytes: CMD.RASTER_HEADER(dots.widthBytes, dots.heightLines),
-        waitMs: 30,
-      },
+      header,
     ],
     dots: { bytes: dots.data, waitMs: 300 },
     after: [{ bytes: CMD.FEED(FEED_DOTS), waitMs: 500 }],

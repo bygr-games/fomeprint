@@ -17,24 +17,24 @@ describe("a whole print", () => {
       picture(384, 2, (x, y) => (x < 192 === (y === 0) ? BLACK : WHITE)),
     );
     expect(transcript).toEqual([
-      "write 1b40",
-      "wait 100",
-      "write 1b37077202",
+      "write 1b4e0d05",
       "wait 30",
-      "write 1d7c06",
-      "wait 50",
+      "write 1b4e040d",
+      "wait 30",
+      "write 1f110a",
+      "wait 30",
       "write 1d76300030000200",
       "wait 30",
       `write ${"ff".repeat(24)}${"00".repeat(48)}${"ff".repeat(24)}`,
       "wait 20",
       "wait 300",
-      "write 1b4a20",
+      "write 1ff005001ff00300",
       "wait 500",
     ]);
   });
 
   for (const { name, canvas, printer, sha256 } of WHOLE_PRINT_CASES) {
-    test(`is the same as before the move: ${name}`, async () => {
+    test(`is the same as before: ${name}`, async () => {
       const { print, transcript } = await connectToPretendPrinter(printer);
       await print(canvas);
       const hash = await crypto.subtle.digest(
@@ -90,7 +90,7 @@ describe("a connection lost halfway", () => {
       transcript.length = 0;
       await print(canvas);
       expect(printer.getStatus().message).toBe("Print complete.");
-      // 4 commands, 48 x 384 bytes in writes of 128, and the feed.
+      // 4 commands, 48 x 384 bytes in writes of 128, and the footer.
       expect(pretend.writes.length).toBe(4 + 144 + 1);
       expect(pretend.writes.some(({ withResponse }) => withResponse)).toBe(
         false,
@@ -161,13 +161,13 @@ describe("the M110 gets its own commands", () => {
     return { beforePicture: writes.slice(0, header), last: writes.at(-1)! };
   }
 
-  test.failing("speed, before the picture", async () => {
+  test("speed, before the picture", async () => {
     const { beforePicture } = await printOnM110();
     const speed = beforePicture.filter((b) => startsWith(b, [0x1b, 0x4e, 0x0d]));
     expect(speed.map((bytes) => bytes.length)).toEqual([4]);
   });
 
-  test.failing("density from 1 to 15, before the picture", async () => {
+  test("density from 1 to 15, before the picture", async () => {
     const { beforePicture } = await printOnM110();
     const density = beforePicture.filter((b) =>
       startsWith(b, [0x1b, 0x4e, 0x04]),
@@ -177,13 +177,13 @@ describe("the M110 gets its own commands", () => {
     expect(density[0][3]).toBeLessThanOrEqual(15);
   });
 
-  test.failing("labels with gaps as media type, before the picture", async () => {
+  test("labels with gaps as media type, before the picture", async () => {
     const { beforePicture } = await printOnM110();
     const media = beforePicture.filter((b) => startsWith(b, [0x1f, 0x11]));
     expect(media.map((bytes) => bytes.toHex())).toEqual(["1f110a"]);
   });
 
-  test.failing("the footer, at the end", async () => {
+  test("the footer, at the end", async () => {
     const { last } = await printOnM110();
     expect(last.toHex()).toBe("1ff005001ff00300");
   });
