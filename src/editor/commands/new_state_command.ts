@@ -134,8 +134,6 @@ export class NewStateCommand implements ICommand {
     DataStore.getInstance().setStore("fomeprint.cameraLayerId", cameraLayer.id);
     DataStore.getInstance().setStore("fomeprint.videoLayerId", null);
 
-    DataStore.getInstance().setStore("fomeprint.cameraIndex", 0);
-
     DataStore.getInstance().setStore(
       "fomeprint.shaderIds",
       state.shaders

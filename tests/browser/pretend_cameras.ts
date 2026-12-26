@@ -15,12 +15,22 @@ declare global {
   interface Window {
     /** The guest allowed the camera on an earlier visit. */
     isCameraAllowed?: boolean;
+    /** The camera that the browser chooses, if not the first. */
+    startingCameraId?: string;
   }
 }
 
 class PretendStream {
   constructor(readonly camera: (typeof PRETEND_CAMERAS)[number]) {}
-  getTracks = () => [{ stop: () => {} }];
+  active = true;
+  private readonly track = Object.assign(new EventTarget(), {
+    stop: () => {
+      this.active = false;
+    },
+    getSettings: () => ({ deviceId: this.camera.id }),
+  });
+  getTracks = () => [this.track];
+  getVideoTracks = () => [this.track];
 }
 
 let isAllowed = window.isCameraAllowed === true;
@@ -38,7 +48,8 @@ Object.defineProperty(navigator, "mediaDevices", {
         : [{ kind: "videoinput", deviceId: "", label: "" }],
     getUserMedia: async ({ video }: { video: true | WantedCamera }) => {
       isAllowed = true;
-      const id = video === true ? undefined : video.deviceId.exact;
+      const id =
+        video === true ? window.startingCameraId : video.deviceId.exact;
       return new PretendStream(
         PRETEND_CAMERAS.find((camera) => camera.id === id) ??
           PRETEND_CAMERAS[0],
@@ -56,6 +67,7 @@ document.createElement = (name: string, options?: ElementCreationOptions) =>
 
 function pretendVideo(): HTMLElement {
   const canvas = createElement("canvas");
+  let shown: PretendStream | null = null;
   canvas.width = CAMERA_WIDTH;
   canvas.height = CAMERA_HEIGHT;
 
@@ -66,7 +78,9 @@ function pretendVideo(): HTMLElement {
     play: { value: async () => {} },
     pause: { value: () => {} },
     srcObject: {
+      get: () => shown,
       set(stream: PretendStream | null) {
+        shown = stream;
         const context = canvas.getContext("2d")!;
         context.fillRect(0, 0, CAMERA_WIDTH, CAMERA_HEIGHT);
         if (!stream) return;

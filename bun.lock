@@ -5,7 +5,7 @@
     "": {
       "name": "fomeprint",
       "dependencies": {
-        "fra.ktu.red-component": "0.1.0-alpha.37",
+        "fra.ktu.red-component": "0.1.0-alpha.50",
         "sharp": "0.34.5",
       },
       "devDependencies": {
@@ -136,7 +136,7 @@
 
     "fdir": ["fdir@6.5.0", "", { "peerDependencies": { "picomatch": "^3 || ^4" } }, "sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg=="],
 
-    "fra.ktu.red-component": ["fra.ktu.red-component@0.1.0-alpha.37", "", { "dependencies": { "js-md5": "^0.8.3", "jszip": "^3.10.1", "pixi.js": "^8.18.1", "rand-seed": "^3.0.0" } }, "sha512-Nv346ZkIVOSuz4D4EXMxJ0c8vK1cHaUL1JcQKbAtFVqsWAC1+hfFh4N3hWr4DxyoDsTPf+1dp4mVeMSlw9dHrw=="],
+    "fra.ktu.red-component": ["fra.ktu.red-component@0.1.0-alpha.50", "", { "dependencies": { "js-md5": "^0.8.3", "jszip": "^3.10.1", "pixi.js": "^8.18.1", "rand-seed": "^3.0.0" } }, "sha512-BdoWghNVoJ/E4iU5FnKIEEMmfkMISNX9zswDHf9iCnz0SSRHlqUOv4gHaEMxnVRUwD+ZICkK3tmaEwRQG4H98A=="],
 
     "fsevents": ["fsevents@2.3.3", "", { "os": "darwin" }, "sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw=="],
 

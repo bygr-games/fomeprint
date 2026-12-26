@@ -10,6 +10,10 @@ import {
   syncLayerBoundingBoxesByActiveThingId,
   touchThingsById,
 } from "../../helpers/active_helper";
+import {
+  STICKER_OUTLINE_COLOR,
+  STICKER_OUTLINE_THICKNESS,
+} from "../../helpers/sticker_helper";
 
 export class CreateStickerVideoLayerCommand implements ICommand {
   historyLabel = "CreateStickerVideoLayerCommand";
@@ -42,8 +46,8 @@ export class CreateStickerVideoLayerCommand implements ICommand {
     const outerStrokeShader = OuterStrokeShader.getDefaultState(
       this.sceneStateId,
     );
-    outerStrokeShader.thickness = 6;
-    outerStrokeShader.color = "#ffffff";
+    outerStrokeShader.thickness = STICKER_OUTLINE_THICKNESS;
+    outerStrokeShader.color = STICKER_OUTLINE_COLOR;
 
     nextLayer.imageHash = imageHash;
     nextLayer.scale = 0.35;

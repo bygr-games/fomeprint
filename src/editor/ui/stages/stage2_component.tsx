@@ -10,6 +10,7 @@ import { SetFomeprintStageCommand } from "../../commands/fomeprint/set_fomeprint
 import { CreateStickerVideoLayerCommand } from "../../commands/layers/create_sticker_video_layer_command";
 import { DeleteLayerCommand } from "../../commands/layers/delete_layer_command";
 import { IconClose, IconNext, IconPlus, IconTrash } from "../../helpers/icons";
+import { isSticker } from "../../helpers/sticker_helper";
 import {
   addUploadedSticker,
   getSelectedCategory,
@@ -321,27 +322,7 @@ class Stage2 extends KTUComponent {
       return null;
     }
 
-    const sourceType = (activeLayer as Record<string, unknown>).sourceType;
-    if (sourceType === "sticker") {
-      return activeLayer;
-    }
-
-    const shaders = (activeLayer as Record<string, unknown>).shaders;
-    if (Array.isArray(shaders)) {
-      const hasStickerStroke = shaders.some((shader) => {
-        const shaderRecord = shader as Record<string, unknown>;
-        const type = String(shaderRecord.type ?? "").toLowerCase();
-        const thickness = Number(shaderRecord.thickness);
-        const color = String(shaderRecord.color ?? "").toLowerCase();
-        return type.includes("outer") && thickness === 6 && color === "#ffffff";
-      });
-
-      if (hasStickerStroke) {
-        return activeLayer;
-      }
-    }
-
-    return null;
+    return isSticker(activeLayer) ? activeLayer : null;
   }
 
   private deleteActiveStickerLayer() {

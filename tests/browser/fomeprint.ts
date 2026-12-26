@@ -80,7 +80,14 @@ export class Fomeprint {
   }
 
   /** Opens the app and waits until the camera shows. */
-  async open({ hasTwoCameras = false, isCameraAllowed = true } = {}) {
+  async open({
+    hasTwoCameras = false,
+    isCameraAllowed = true,
+    startsWith = 1 as 1 | 2,
+  } = {}) {
+    if (startsWith === 2) {
+      await this.page.addInitScript(() => (window.startingCameraId = "second"));
+    }
     if (isCameraAllowed) {
       await this.page.addInitScript(() => (window.isCameraAllowed = true));
     }
@@ -89,7 +96,7 @@ export class Fomeprint {
     }
     await this.addPretendDevices();
     await this.page.goto("./");
-    await this.seesCamera();
+    await this.usesCamera(startsWith);
   }
 
   async addPretendDevices(): Promise<void> {

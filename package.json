@@ -20,7 +20,7 @@
     "vite": "8.2.0"
   },
   "dependencies": {
-    "fra.ktu.red-component": "0.1.0-alpha.37",
+    "fra.ktu.red-component": "0.1.0-alpha.50",
     "sharp": "0.34.5"
   },
   "optionalDependencies": {

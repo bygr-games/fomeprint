@@ -38,17 +38,34 @@ test("swap camera, when the camera was allowed on an earlier visit", async ({
   await app.usesCamera(1);
 });
 
-test("known bug: swap camera, when the camera was just allowed", async ({
-  app,
-}) => {
+test("swap camera, when the camera was just allowed", async ({ app }) => {
   await app.open({ hasTwoCameras: true, isCameraAllowed: false });
   await app.button("Swap camera").click();
-  // The list of cameras was read before the guest allowed the camera.
-  test.fail();
-  await expect(app.log).not.toContainText("Could not swap camera.", {
-    timeout: 1000,
-  });
   await app.usesCamera(2);
+  await expect(app.log).not.toContainText("Could not swap camera.");
+});
+
+test("swap camera, when the browser started with the second one", async ({
+  app,
+}) => {
+  await app.open({ hasTwoCameras: true, startsWith: 2 });
+  await app.button("Swap camera").click();
+  await app.usesCamera(1);
+  await app.button("Swap camera").click();
+  await app.usesCamera(2);
+});
+
+test("swap camera, pressed quickly: each press counts", async ({ app }) => {
+  await app.open({ hasTwoCameras: true });
+  const press = (times: number) =>
+    app.button("Swap camera").evaluate((button: HTMLElement, times) => {
+      for (let i = 0; i < times; i++) button.click();
+    }, times);
+  await press(3);
+  await app.usesCamera(2);
+  await press(4);
+  await press(1);
+  await app.usesCamera(1);
 });
 
 test("known bug: the app starts when the browser blocks storage", async ({
