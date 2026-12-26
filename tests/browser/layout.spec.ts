@@ -120,6 +120,43 @@ for (const viewport of [...PHONES, ...COMPUTERS]) {
   });
 }
 
+for (const viewport of PHONES) {
+  const size = `${viewport.width}x${viewport.height}`;
+
+  test.describe(`a sticker that can't be saved, at ${size}`, () => {
+    test.use({ viewport });
+
+    test(`the message fits at ${size}`, async ({ app, page }) => {
+      test.skip(!app.isPhone);
+      await app.open();
+      await app.takePhoto();
+      await app.fillStorage();
+
+      await app.button("Stickers").click();
+      await app.uploadSticker();
+      await expect(app.status).toBeInViewport({ ratio: 1 });
+      await app.status.click({ trial: true }); // nothing covers it
+      const isCutOff = await app.status.evaluate(
+        (status) => status.scrollWidth > status.clientWidth + 1,
+      );
+      expect(isCutOff).toBe(false);
+      const menu = (await page.locator(".stickers-menu").boundingBox())!;
+      const upload = page.getByLabel("Upload sticker image");
+      const { y, height } = (await upload.boundingBox())!;
+      expect(y + height).toBeLessThanOrEqual(menu.y + menu.height);
+      await expect(app.button("Uploaded 1")).toBeInViewport({ ratio: 0.5 });
+      await app.keepScreenshot(`fits-${size}-5-sticker-not-saved`);
+
+      // The guest can close the stickers before the picture is read.
+      await app.button("Close sticker store").click();
+      await app.uploadSticker();
+      await expect(app.status).toBeVisible();
+      await everythingFits(app);
+      await app.keepScreenshot(`fits-${size}-6-sticker-not-saved`);
+    });
+  });
+}
+
 test("a message of two lines doesn't move the settings", async ({ app }) => {
   test.skip(!app.isPhone || app.isSafari);
   await app.open();

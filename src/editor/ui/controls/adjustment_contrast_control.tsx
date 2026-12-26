@@ -6,11 +6,10 @@ import {
 } from "fra.ktu.red-component";
 import { executeCommand } from "../../../ktu/helpers/commands_manager";
 import { SetShaderFieldCommand } from "../../commands/shaders/set_shader_field_command";
+import { ADJUSTMENT_STEPS } from "../../helpers/setting_limits";
 import { getThingById } from "../../helpers/active_helper";
 
 class AdjustmentContrastControl extends KTUComponent {
-  private readonly adjustmentSteps = [0.2, 0.4, 0.6, 0.8, 1, 1.5, 3, 6, 12];
-
   constructor(props: { binding?: string }) {
     super(props);
   }
@@ -40,9 +39,9 @@ class AdjustmentContrastControl extends KTUComponent {
     const currentIndex = this.getContrastIndex();
     const nextIndex = Math.max(
       0,
-      Math.min(this.adjustmentSteps.length - 1, currentIndex + delta),
+      Math.min(ADJUSTMENT_STEPS.length - 1, currentIndex + delta),
     );
-    const nextValue = this.adjustmentSteps[nextIndex];
+    const nextValue = ADJUSTMENT_STEPS[nextIndex];
 
     executeCommand(
       new SetShaderFieldCommand(
@@ -57,18 +56,18 @@ class AdjustmentContrastControl extends KTUComponent {
   private getContrastIndex(): number {
     const target = this.getTargetShader();
     if (!target) {
-      return this.adjustmentSteps.indexOf(1);
+      return ADJUSTMENT_STEPS.indexOf(1);
     }
 
     const current = Number(target.contrast);
     if (!Number.isFinite(current)) {
-      return this.adjustmentSteps.indexOf(1);
+      return ADJUSTMENT_STEPS.indexOf(1);
     }
 
     let closestIndex = 0;
-    let closestDistance = Math.abs(this.adjustmentSteps[0] - current);
-    for (let i = 1; i < this.adjustmentSteps.length; i++) {
-      const distance = Math.abs(this.adjustmentSteps[i] - current);
+    let closestDistance = Math.abs(ADJUSTMENT_STEPS[0] - current);
+    for (let i = 1; i < ADJUSTMENT_STEPS.length; i++) {
+      const distance = Math.abs(ADJUSTMENT_STEPS[i] - current);
       if (distance < closestDistance) {
         closestDistance = distance;
         closestIndex = i;

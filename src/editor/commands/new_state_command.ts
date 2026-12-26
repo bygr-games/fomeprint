@@ -22,6 +22,12 @@ import {
 import { refreshAvailableCameras } from "../managers/camera_manager";
 import { getViewportFittedSize } from "../helpers/viewport_fit";
 import { FireErrorMessageCommand } from "./fomeprint/fire_error_message_command";
+import { readSaved, readSavedNumber } from "../helpers/saved_data";
+import {
+  ADJUSTMENT_LIMITS,
+  PIXEL_SIZE_LIMITS,
+  THRESHOLD_LIMITS,
+} from "../helpers/setting_limits";
 
 const ADJUSTMENT_BRIGHTNESS_STORAGE_KEY = "fomeprint.adjustment.brightness";
 const ADJUSTMENT_CONTRAST_STORAGE_KEY = "fomeprint.adjustment.contrast";
@@ -29,18 +35,8 @@ const BAYER_PIXEL_SIZE_STORAGE_KEY = "fomeprint.bayer.pixelSize";
 const POSTERIZE_THRESHOLD_STORAGE_KEY = "fomeprint.posterize.threshold";
 const DITHER_THRESHOLD_MODE_STORAGE_KEY = "fomeprint.ditherThreshold.mode";
 
-function readStoredNumber(key: string): number | null {
-  const value = window.localStorage.getItem(key);
-  if (value === null) {
-    return null;
-  }
-
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
 function readStoredDitherThresholdMode(): "dither" | "threshold" {
-  const value = window.localStorage.getItem(DITHER_THRESHOLD_MODE_STORAGE_KEY);
+  const value = readSaved(DITHER_THRESHOLD_MODE_STORAGE_KEY);
   return value === "threshold" ? "threshold" : "dither";
 }
 
@@ -60,9 +56,9 @@ export class NewStateCommand implements ICommand {
 
     const adjustmentShader = AdjustmentShader.getDefaultState("editorScene");
     adjustmentShader.contrast =
-      readStoredNumber(ADJUSTMENT_CONTRAST_STORAGE_KEY) ?? 3;
+      readSavedNumber(ADJUSTMENT_CONTRAST_STORAGE_KEY, ADJUSTMENT_LIMITS) ?? 3;
     adjustmentShader.brightness =
-      readStoredNumber(ADJUSTMENT_BRIGHTNESS_STORAGE_KEY) ?? 3;
+      readSavedNumber(ADJUSTMENT_BRIGHTNESS_STORAGE_KEY, ADJUSTMENT_LIMITS) ?? 3;
 
     const cameraLayer = CameraLayer.getDefaultState("editorScene");
     cameraLayer.hFlip = true;
@@ -77,14 +73,14 @@ export class NewStateCommand implements ICommand {
 
     const ditheringShader = BayerDitheringShader.getDefaultState("editorScene");
     ditheringShader.pixelSize =
-      readStoredNumber(BAYER_PIXEL_SIZE_STORAGE_KEY) ?? 3;
+      readSavedNumber(BAYER_PIXEL_SIZE_STORAGE_KEY, PIXEL_SIZE_LIMITS) ?? 3;
     ditheringShader.levels = 2;
     ditheringShader.matrixSize = 32;
 
     const posterizeShader = PosterizeShader.getDefaultState("editorScene");
     posterizeShader.levels = 2;
     posterizeShader.threshold =
-      readStoredNumber(POSTERIZE_THRESHOLD_STORAGE_KEY) ?? 0.5;
+      readSavedNumber(POSTERIZE_THRESHOLD_STORAGE_KEY, THRESHOLD_LIMITS) ?? 0.5;
 
     const ditherThresholdMode = readStoredDitherThresholdMode();
     const isDitherMode = ditherThresholdMode === "dither";
@@ -131,6 +127,7 @@ export class NewStateCommand implements ICommand {
     DataStore.getInstance().setStore("fomeprint.videoLayerId", null);
     DataStore.getInstance().setStore("fomeprint.photographedLayerId", null);
     DataStore.getInstance().setStore("fomeprint.photoMessage", "");
+    DataStore.getInstance().setStore("fomeprint.stickerMessage", "");
 
     DataStore.getInstance().setStore(
       "fomeprint.shaderIds",

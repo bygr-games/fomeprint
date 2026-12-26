@@ -15,6 +15,7 @@ import {
   addUploadedSticker,
   getSelectedCategory,
   removeUploadedSticker,
+  setStickerMessage,
   uploadedCategoryId,
   uploadedCategoryLabel,
   type StickerCategory,
@@ -27,7 +28,9 @@ class Stage2 extends KTUComponent {
 
   constructor(props: { binding?: string }) {
     const baseBinding = props.binding ?? "fomeprint.stage";
-    super({ binding: `${baseBinding},activeThingId,editorScene.layers` });
+    super({
+      binding: `${baseBinding},activeThingId,editorScene.layers,fomeprint.stickerMessage`,
+    });
   }
 
   defaultBinding(): Record<string, any> {
@@ -147,6 +150,7 @@ class Stage2 extends KTUComponent {
               No assets in {selectedCategory.label}.
             </div>
           )}
+          {this.isStickersMenuOpen && this.renderMessage()}
           <div class="stickers-upload-row">
             <label class="stickers-upload-label" for="sticker-upload-input">
               Upload sticker image
@@ -159,6 +163,8 @@ class Stage2 extends KTUComponent {
             />
           </div>
         </div>
+        {/* The open menu covers this place. */}
+        {!this.isStickersMenuOpen && this.renderMessage()}
         {this.pendingRemoveAssetPath && (
           <div class="stage2-confirm-overlay" role="dialog" aria-modal="true">
             <div class="stage2-confirm-modal">
@@ -189,8 +195,28 @@ class Stage2 extends KTUComponent {
     );
   }
 
+  private renderMessage(): Element | null {
+    const message = this.bindingData["fomeprint.stickerMessage"];
+    return (
+      message && (
+        <div class="stage3-messages">
+          <div class="stage3-status">
+            <span
+              class="stage3-status-dot stage3-status-warn"
+              aria-hidden="true"
+            ></span>
+            <span class="stage3-status-text" role="status">
+              {message}
+            </span>
+          </div>
+        </div>
+      )
+    );
+  }
+
   private toggleStickersMenu() {
     this.isStickersMenuOpen = !this.isStickersMenuOpen;
+    setStickerMessage("");
     this.reRender();
   }
 

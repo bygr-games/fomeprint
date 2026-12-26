@@ -180,6 +180,27 @@ export class Fomeprint {
     );
   }
 
+  /** Leaves no room in the storage for even one letter. */
+  async fillStorage(): Promise<void> {
+    await this.page.evaluate(() => {
+      for (let size = 2 ** 23, filled = ""; size >= 1; size /= 2) {
+        try {
+          localStorage.setItem("filled", filled + "x".repeat(size));
+          filled += "x".repeat(size);
+        } catch {
+          // Too much: try half.
+        }
+      }
+    });
+  }
+
+  /** Chooses a picture of the guest's own as a sticker. */
+  async uploadSticker(): Promise<void> {
+    await this.page
+      .getByLabel("Upload sticker image")
+      .setInputFiles("public/assets/symbols/symbol-1.svg");
+  }
+
   /** Drags from one place in the picture to another; both from 0 to 1. */
   async drag(from: Point, to: Point): Promise<void> {
     if (this.isPhone) {

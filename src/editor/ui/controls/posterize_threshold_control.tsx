@@ -6,13 +6,10 @@ import {
 } from "fra.ktu.red-component";
 import { executeCommand } from "../../../ktu/helpers/commands_manager";
 import { SetShaderFieldCommand } from "../../commands/shaders/set_shader_field_command";
+import { THRESHOLD_STEPS } from "../../helpers/setting_limits";
 import { getThingById } from "../../helpers/active_helper";
 
 class PosterizeThresholdControl extends KTUComponent {
-  private readonly thresholdSteps = [
-    0.5, 0.45, 0.4, 0.35, 0.3, 0.25, 0.2, 0.15, 0.1,
-  ];
-
   constructor(props: { binding?: string }) {
     super(props);
   }
@@ -42,14 +39,14 @@ class PosterizeThresholdControl extends KTUComponent {
     const currentIndex = this.getThresholdIndex();
     const nextIndex = Math.max(
       0,
-      Math.min(this.thresholdSteps.length - 1, currentIndex + delta),
+      Math.min(THRESHOLD_STEPS.length - 1, currentIndex + delta),
     );
 
     executeCommand(
       new SetShaderFieldCommand(
         shader.id,
         "threshold",
-        this.thresholdSteps[nextIndex],
+        THRESHOLD_STEPS[nextIndex],
         "editorScene.shaders",
       ),
     );
@@ -58,19 +55,19 @@ class PosterizeThresholdControl extends KTUComponent {
   private getThresholdIndex(): number {
     const shader = this.getTargetShader();
     if (!shader) {
-      return this.thresholdSteps.indexOf(0.5);
+      return THRESHOLD_STEPS.indexOf(0.5);
     }
 
     const current = Number(shader.threshold);
     if (!Number.isFinite(current)) {
-      return this.thresholdSteps.indexOf(0.5);
+      return THRESHOLD_STEPS.indexOf(0.5);
     }
 
     let closestIndex = 0;
-    let closestDistance = Math.abs(this.thresholdSteps[0] - current);
+    let closestDistance = Math.abs(THRESHOLD_STEPS[0] - current);
 
-    for (let i = 1; i < this.thresholdSteps.length; i++) {
-      const distance = Math.abs(this.thresholdSteps[i] - current);
+    for (let i = 1; i < THRESHOLD_STEPS.length; i++) {
+      const distance = Math.abs(THRESHOLD_STEPS[i] - current);
       if (distance < closestDistance) {
         closestDistance = distance;
         closestIndex = i;

@@ -17,6 +17,7 @@ export class SetFomeprintStageCommand implements ICommand {
     );
 
     DataStore.getInstance().setStore("fomeprint.stage", this.stage);
+    DataStore.getInstance().setStore("fomeprint.stickerMessage", "");
 
     if (this.stage !== 3) {
       return;

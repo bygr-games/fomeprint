@@ -1,10 +1,12 @@
 import { pretendAppForEachTest } from "./pretend_app";
 import { describe, expect, test } from "bun:test";
+import { SetFomeprintStageCommand } from "../../src/editor/commands/fomeprint/set_fomeprint_stage_command";
 import {
   addUploadedSticker,
   getCategories,
   removeUploadedSticker,
 } from "../../src/editor/managers/store_manager";
+import { executeCommand } from "../../src/ktu/helpers/commands_manager";
 
 const app = pretendAppForEachTest();
 
@@ -13,6 +15,7 @@ const KEY = "fomeprint.uploadedStickers";
 const CAT = "data:image/png;base64,Y2F0";
 const DOG = "data:image/png;base64,ZG9n";
 
+const guestMessage = () => app().get("fomeprint.stickerMessage");
 const uploaded = () =>
   getCategories().find(({ id }) => id === "uploaded")?.assets;
 
@@ -65,6 +68,29 @@ describe("when the storage is full", () => {
       "Could not save uploaded stickers to local storage.",
     ]);
     expect(uploaded()).toEqual([large]);
+    expect(guestMessage()).toBe(
+      "This sticker can't be saved for next time: the storage is full.",
+    );
+  });
+
+  test("the message goes away once everything is saved again", () => {
+    app().load();
+    app().storage.capacity = 500;
+    addUploadedSticker(CAT);
+    expect(guestMessage()).toBe("");
+    addUploadedSticker(large);
+    expect(guestMessage()).not.toBe("");
+    removeUploadedSticker(large);
+    expect(guestMessage()).toBe("");
+  });
+
+  test("the message goes away on the next screen", () => {
+    app().load();
+    app().storage.capacity = 500;
+    addUploadedSticker(large);
+    expect(guestMessage()).not.toBe("");
+    executeCommand(new SetFomeprintStageCommand(3));
+    expect(guestMessage()).toBe("");
   });
 
   test("the ones saved before still come back after a reload", () => {

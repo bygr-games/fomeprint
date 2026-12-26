@@ -463,6 +463,13 @@ textarea {
   padding: 0 2px;
 }
 
+.bottom-ui .stickers-menu .stage3-messages {
+  flex: none;
+  min-height: 0;
+  margin-top: 0;
+  font-size: 14px;
+}
+
 .stickers-categories {
   display: flex;
   flex-wrap: wrap;

@@ -97,35 +97,24 @@ test("reset throws the photo away, but not when cancelled", async ({
   await app.seesCamera();
 });
 
-test("known bug: a full storage is said where the guest sees it", async ({
-  app,
-  page,
-}) => {
+test("a full storage is said where the guest sees it", async ({ app }) => {
   await app.open();
   await app.takePhoto();
-  await page.evaluate(() => {
-    // Less and less, until not even one letter fits.
-    for (let size = 2 ** 23, filled = ""; size >= 1; size /= 2) {
-      try {
-        localStorage.setItem("filled", filled + "x".repeat(size));
-        filled += "x".repeat(size);
-      } catch {
-        // Too much: try half.
-      }
-    }
-  });
+  await app.fillStorage();
 
   await app.button("Stickers").click();
-  await page
-    .getByLabel("Upload sticker image")
-    .setInputFiles("public/assets/symbols/symbol-1.svg");
+  await app.uploadSticker();
   await expect(app.log).toContainText("Could not save uploaded stickers");
+  await expect(app.status).toContainText("the storage is full");
+  await app.status.click({ trial: true }); // nothing covers it
+  await app.keepScreenshot("sticker-not-saved");
 
-  // It is only in the log of the extra settings, further down.
-  test.fail();
-  await expect(
-    page
-      .getByText("Could not save")
-      .and(page.locator(":not(extra-settings *)")),
-  ).toBeInViewport({ timeout: 1000 });
+  // The sticker can be used now.
+  await expect(app.button("Uploaded 1")).toBeVisible();
+  await expect(app.button("Delete sticker")).toBeEnabled();
+
+  await app.button("Close sticker store").click();
+  await expect(app.status).toBeHidden();
+  await app.button("Stickers").click();
+  await expect(app.status).toBeHidden();
 });

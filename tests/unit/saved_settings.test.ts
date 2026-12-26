@@ -111,18 +111,10 @@ for (const { name, key, shader, field, normal, chosen } of NUMBERS) {
       );
     });
 
-    for (const broken of ["abc", "NaN", "Infinity", "{}"]) {
+    // The last ones are numbers, but the buttons never get there.
+    const wrong = ["", " ", "abc", "NaN", "Infinity", "{}", "-1", "0", "1000"];
+    for (const broken of wrong) {
       test(`ignores the broken value "${broken}"`, () => {
-        app().storage.setItem(key, broken);
-        app().load();
-        expect(value()).toBe(normal);
-      });
-    }
-
-    // Known bugs. When one is fixed, its test starts to pass and the run says
-    // so: change `test.failing` to `test`.
-    for (const broken of ["", "-1"]) {
-      test.failing(`ignores the broken value "${broken}"`, () => {
         app().storage.setItem(key, broken);
         app().load();
         expect(value()).toBe(normal);

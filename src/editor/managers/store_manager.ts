@@ -1,6 +1,5 @@
 import { DataStore } from "fra.ktu.red-component";
-import { FireErrorMessageCommand } from "../commands/fomeprint/fire_error_message_command";
-import { executeCommand } from "../../ktu/helpers/commands_manager";
+import { readSaved, save } from "../helpers/saved_data";
 
 export const uploadedCategoryId = "uploaded";
 export const uploadedCategoryLabel = "Uploaded";
@@ -171,7 +170,7 @@ const loadManifest = () => {
 const loadUploadedStickersFromStorage = () => {
   let uploadedAssets: string[] = [];
   try {
-    const raw = window.localStorage.getItem(uploadedStickersStorageKey);
+    const raw = readSaved(uploadedStickersStorageKey);
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
       if (Array.isArray(parsed)) {
@@ -227,21 +226,17 @@ export const getSelectedCategory = (): StickerCategory | null => {
   );
 };
 
-export const saveUploadedStickersToStorage = (uploadedAssets: string[]) => {
-  try {
-    window.localStorage.setItem(
-      uploadedStickersStorageKey,
-      JSON.stringify(uploadedAssets),
-    );
-  } catch (error) {
-    console.error("[store] failed to save uploaded stickers", error);
-    executeCommand(
-      new FireErrorMessageCommand(
-        "Could not save uploaded stickers to local storage.",
-      ),
-    );
-  }
-};
+/** Returns false when the storage is full. */
+const saveUploadedStickersToStorage = (uploadedAssets: string[]): boolean =>
+  save(
+    uploadedStickersStorageKey,
+    JSON.stringify(uploadedAssets),
+    "Could not save uploaded stickers to local storage.",
+  );
+
+/** Shown on the screen where stickers are added; empty for none. */
+export const setStickerMessage = (message: string) =>
+  DataStore.getInstance().setStore("fomeprint.stickerMessage", message);
 
 export const addUploadedSticker = (assetPath: string) => {
   const deduped = [
@@ -251,7 +246,11 @@ export const addUploadedSticker = (assetPath: string) => {
       .filter((a: string) => a !== assetPath),
   ];
   DataStore.getInstance().setStore("fomeprint.store.uploadedAssets", deduped);
-  saveUploadedStickersToStorage(deduped);
+  setStickerMessage(
+    saveUploadedStickersToStorage(deduped)
+      ? ""
+      : "This sticker can't be saved for next time: the storage is full.",
+  );
 };
 
 export const removeUploadedSticker = (assetPath: string) => {
@@ -273,5 +272,7 @@ export const removeUploadedSticker = (assetPath: string) => {
     "fomeprint.store.uploadedAssets",
     nextAssets,
   );
-  saveUploadedStickersToStorage(nextAssets);
+  if (saveUploadedStickersToStorage(nextAssets)) {
+    setStickerMessage("");
+  }
 };

@@ -68,19 +68,25 @@ test("swap camera, pressed quickly: each press counts", async ({ app }) => {
   await app.usesCamera(1);
 });
 
-test("known bug: the app starts when the browser blocks storage", async ({
-  app,
-  page,
-}) => {
-  await page.addInitScript(() =>
-    Object.defineProperty(window, "localStorage", {
-      get: () => {
-        throw new DOMException("Access is denied.", "SecurityError");
-      },
-    }),
-  );
-  await app.addPretendDevices();
-  await page.goto("./");
-  test.fail();
-  await expect(app.button("Take photo")).toBeVisible({ timeout: 2000 });
-});
+for (const kind of ["can't be reached", "isn't there"]) {
+  test(`the app works when the browser's storage ${kind}`, async ({
+    app,
+    page,
+  }) => {
+    await page.addInitScript((kind) => {
+      Object.defineProperty(window, "localStorage", {
+        get: () => {
+          if (kind === "isn't there") return null;
+          throw new DOMException("Access is denied.", "SecurityError");
+        },
+      });
+    }, kind);
+    await app.open();
+    await app.takePhoto();
+    await app.button("Stickers").click();
+    await app.uploadSticker();
+    await expect(app.button("Uploaded 1")).toBeVisible();
+    await expect(app.button("Delete sticker")).toBeEnabled();
+    await expect(app.status).toBeHidden();
+  });
+}
