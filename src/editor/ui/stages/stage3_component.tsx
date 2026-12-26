@@ -61,6 +61,7 @@ class Stage3 extends KTUComponent {
               <button
                 type="button"
                 class="ui-square-action-button"
+                aria-label="Back"
                 onclick={() => this.goBack()}
               >
                 {IconBack()}
@@ -68,6 +69,7 @@ class Stage3 extends KTUComponent {
               <button
                 type="button"
                 class="ui-square-action-button"
+                aria-label="Download"
                 onclick={() => this.handleDownloadButton()}
               >
                 {IconDownload()}
@@ -77,10 +79,13 @@ class Stage3 extends KTUComponent {
                   class={`stage3-status-dot stage3-status-${statusKind}`}
                   aria-hidden="true"
                 ></span>
-                <span class="stage3-status-text">{this.statusText()}</span>
+                <span class="stage3-status-text" role="status">
+                  {this.statusText()}
+                </span>
                 <button
                   type="button"
                   class="ui-square-action-button"
+                  aria-label="Print"
                   onclick={() => void this.handleConnectButton()}
                   disabled={
                     isConnected ||

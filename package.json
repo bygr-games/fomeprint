@@ -8,10 +8,12 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "test": "tsc -p tests && bun test ./tests/unit",
+    "test:browser": "vite build && bun scripts/playwright.ts test",
     "preview": "vite preview",
     "fill:svg-gaps-white": "bun scripts/fill-svg-enclosed-gaps-white.mjs"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/bun": "1.3.10",
     "texsaur": "1.0.7",
     "typescript": "6.0.3",
@@ -20,5 +22,9 @@
   "dependencies": {
     "fra.ktu.red-component": "0.1.0-alpha.37",
     "sharp": "0.34.5"
+  },
+  "optionalDependencies": {
+    "@oven/bun-linux-x64": "1.5.0",
+    "@oven/bun-windows-x64": "1.5.0"
   }
 }

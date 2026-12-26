@@ -46,6 +46,7 @@ class Stage1 extends KTUComponent {
           <button
             type="button"
             class="ui-square-action-button"
+            aria-label="Swap camera"
             onclick={() => this.swapCamera()}
           >
             {IconSwap()}
@@ -53,6 +54,7 @@ class Stage1 extends KTUComponent {
           <button
             type="button"
             class="ui-square-action-button"
+            aria-label="Mirror picture"
             onclick={() => this.toggleFlip()}
           >
             {IconMirror()}
@@ -60,6 +62,7 @@ class Stage1 extends KTUComponent {
           <button
             type="button"
             class="ui-square-action-button"
+            aria-label="Take photo"
             onclick={() => this.snapshotCameraLayer()}
           >
             {IconCamera()}

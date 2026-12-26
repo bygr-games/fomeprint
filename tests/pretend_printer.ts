@@ -28,6 +28,8 @@ export class PretendPrinter extends EventTarget {
   onWrite: (write: PretendWrite) => void = () => {};
   /** Set to null to keep the connection from now on. */
   loseConnection: PretendPrinterOptions["loseConnection"] | null;
+  /** Another phone is connected to it. */
+  isBusy = false;
 
   private readonly options: PretendPrinterOptions;
 
@@ -41,6 +43,9 @@ export class PretendPrinter extends EventTarget {
   readonly gatt = {
     connected: false,
     connect: async () => {
+      if (this.isBusy) {
+        throw new DOMException("Connection attempt failed.", "NetworkError");
+      }
       this.gatt.connected = true;
       return { getPrimaryService: this.getPrimaryService };
     },

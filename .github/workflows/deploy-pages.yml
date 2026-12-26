@@ -16,6 +16,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  # Where the site is published; the browser tests open it there too.
+  VITE_BASE_PATH: /${{ github.event.repository.name }}/
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -37,8 +41,6 @@ jobs:
         run: bun run test
 
       - name: Check types and build site
-        env:
-          VITE_BASE_PATH: /${{ github.event.repository.name }}/
         run: bun run build
 
       - name: Upload Pages artifact
@@ -47,9 +49,41 @@ jobs:
         with:
           path: ./dist
 
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install the browsers
+        run: bun scripts/playwright.ts install --with-deps chromium-headless-shell webkit
+
+      - name: Take, decorate and print in a browser
+        run: bun run test:browser
+
+      - name: Keep the screenshots, and traces of what failed
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-results
+          path: |
+            browser-results/screens
+            browser-results/failures
+          retention-days: 7
+
   deploy:
     if: github.ref == 'refs/heads/master'
-    needs: check
+    needs: [check, browser]
     runs-on: ubuntu-latest
     permissions:
       pages: write

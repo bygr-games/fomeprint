@@ -61,6 +61,7 @@ class Stage2 extends KTUComponent {
           <button
             type="button"
             class="ui-square-action-button"
+            aria-label="Stickers"
             onclick={() => this.toggleStickersMenu()}
           >
             {this.isStickersMenuOpen ? IconClose() : IconPlus()}
@@ -68,6 +69,7 @@ class Stage2 extends KTUComponent {
           <button
             type="button"
             class="ui-square-action-button"
+            aria-label="Delete sticker"
             onclick={() => this.deleteActiveStickerLayer()}
             disabled={!canDeleteActiveSticker}
           >
@@ -76,6 +78,7 @@ class Stage2 extends KTUComponent {
           <button
             type="button"
             class="ui-square-action-button"
+            aria-label="Next"
             onclick={() => this.goToThirdStage()}
           >
             {IconNext()}
