@@ -8,6 +8,7 @@ import {
 import { Rectangle, type Application } from "pixi.js";
 import type { ICommand } from "../icommand";
 import { touchThingsById } from "../../helpers/active_helper";
+import { isCameraShowing } from "../../managers/camera_manager";
 import { loadPicture } from "../../managers/picture_loader";
 import { executeCommand } from "../../../ktu/helpers/commands_manager";
 import { FireErrorMessageCommand } from "../fomeprint/fire_error_message_command";
@@ -60,7 +61,7 @@ export class SnapshotCameraToVideoLayerCommand implements ICommand {
         console.warn("[snapshot] no camera layer available");
         return;
       }
-      if (isTakingPhoto(cameraLayer.id)) {
+      if (isTakingPhoto(cameraLayer.id) || !isCameraShowing(cameraLayer.id)) {
         return;
       }
 

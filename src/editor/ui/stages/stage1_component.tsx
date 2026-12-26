@@ -17,12 +17,21 @@ import {
   IconCamera,
 } from "../../helpers/icons";
 import { SwapCameraCommand } from "../../commands/fomeprint/swap_camera_command";
+import {
+  isCameraShowing,
+  type CameraState,
+} from "../../managers/camera_manager";
+
+const CAMERA_PROBLEMS: Partial<Record<CameraState, string>> = {
+  refused: "fomeprint needs the camera. Please allow it in your browser.",
+  missing: "No camera found.",
+};
 
 class Stage1 extends KTUComponent {
   constructor(props: { binding?: string }) {
     const baseBinding = props.binding ?? "fomeprint.stage";
     super({
-      binding: `${baseBinding},activeThingId,editorScene.layers,fomeprint.photographedLayerId,fomeprint.photoMessage`,
+      binding: `${baseBinding},activeThingId,editorScene.layers,fomeprint.photographedLayerId,fomeprint.photoMessage,fomeprint.cameraState`,
     });
   }
 
@@ -45,10 +54,16 @@ class Stage1 extends KTUComponent {
       return <div></div>;
     }
 
-    const isBusy = isTakingPhoto(
-      DataStore.getInstance().getStore("fomeprint.cameraLayerId"),
+    const cameraLayerId = DataStore.getInstance().getStore(
+      "fomeprint.cameraLayerId",
     );
-    const message = this.bindingData["fomeprint.photoMessage"];
+    const isBusy = isTakingPhoto(cameraLayerId);
+    const cameraState: CameraState | undefined =
+      this.bindingData["fomeprint.cameraState"];
+    const messages = [
+      this.bindingData["fomeprint.photoMessage"],
+      cameraState && CAMERA_PROBLEMS[cameraState],
+    ].filter(Boolean);
 
     return (
       <div class="panel-container left-ui stage-panel">
@@ -76,22 +91,24 @@ class Stage1 extends KTUComponent {
             class="ui-square-action-button"
             aria-label="Take photo"
             onclick={() => this.snapshotCameraLayer()}
-            disabled={isBusy}
+            disabled={isBusy || !isCameraShowing(cameraLayerId)}
           >
             {IconCamera()}
           </button>
         </div>
-        {message && (
+        {messages.length > 0 && (
           <div class="stage3-messages">
-            <div class="stage3-status">
-              <span
-                class="stage3-status-dot stage3-status-warn"
-                aria-hidden="true"
-              ></span>
-              <span class="stage3-status-text" role="status">
-                {message}
-              </span>
-            </div>
+            {messages.map((message) => (
+              <div class="stage3-status">
+                <span
+                  class="stage3-status-dot stage3-status-warn"
+                  aria-hidden="true"
+                ></span>
+                <span class="stage3-status-text" role="status">
+                  {message}
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </div>

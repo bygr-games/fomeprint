@@ -13,6 +13,7 @@ import { GestureManager } from "./managers/gesture_manager";
 import { MouseManager } from "./managers/mouse_manager";
 import { TouchManager } from "./managers/touch_manager";
 import { ExtraSettingsComponent } from "./ui/extra_settings";
+import { watchCamera } from "./managers/camera_manager";
 import { setupStore } from "./managers/store_manager";
 import { startWithRememberedPaper } from "./helpers/paper_choice";
 import { getViewportFittedSize } from "./helpers/viewport_fit";
@@ -164,6 +165,7 @@ export class FomeprintEditor {
 
     this.fitCanvasToViewport();
 
+    watchCamera();
     this.canvasContainer.appendChild(
       RedViewerComponent({
         sceneState: "editorScene",

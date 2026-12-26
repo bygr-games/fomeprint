@@ -74,6 +74,7 @@ function pretendVideo(): HTMLElement {
   return Object.defineProperties(canvas, {
     videoWidth: { value: CAMERA_WIDTH },
     videoHeight: { value: CAMERA_HEIGHT },
+    readyState: { get: () => (shown ? 4 : 0) },
     canPlayType: { value: () => "" },
     play: { value: async () => {} },
     pause: { value: () => {} },
