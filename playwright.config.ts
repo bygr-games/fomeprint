@@ -14,6 +14,12 @@ if (!Bun.semver.satisfies(Bun.version, ">=1.5.0")) {
 const PORT = 4391;
 const site = `http://localhost:${PORT}/`;
 
+// The dev server, for dev_server.spec.ts.
+const DEV_PORT = 4392;
+export const DEV_SITE = `http://localhost:${DEV_PORT}/`;
+
+const vite = `"${process.execPath}" --bun node_modules/vite/bin/vite.js`;
+
 const camera = `${import.meta.dirname}/browser-results/camera.y4m`;
 if (process.env.TEST_WORKER_INDEX === undefined) {
   // Once, not again in every worker.
@@ -45,13 +51,21 @@ export default defineConfig({
     baseURL: site,
     trace: { mode: "retain-on-failure", screenshots: false },
   },
-  webServer: {
-    command: `"${process.execPath}" --bun node_modules/vite/bin/vite.js preview --port ${PORT} --strictPort`,
-    url: site,
-  },
+  webServer: [
+    {
+      command: `${vite} preview --port ${PORT} --strictPort`,
+      url: site,
+    },
+    {
+      // --force: prepares the packages again, as after a clean clone.
+      command: `${vite} --port ${DEV_PORT} --strictPort --force`,
+      url: DEV_SITE,
+    },
+  ],
   projects: [
     {
       name: "chrome-phone",
+      testIgnore: "dev_server.spec.ts",
       use: {
         ...chromium,
         viewport: { width: 360, height: 640 },
@@ -66,7 +80,7 @@ export default defineConfig({
     {
       name: "safari-iphone",
       // Safari has no Web Bluetooth.
-      testIgnore: "printing.spec.ts",
+      testIgnore: ["printing.spec.ts", "dev_server.spec.ts"],
       use: {
         browserName: "webkit",
         viewport: { width: 390, height: 664 },
