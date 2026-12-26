@@ -175,10 +175,8 @@ test("known bug: the phone lets go of the printer at once", async ({
   await expect.poll(() => isConnected(page), { timeout: 1000 }).toBe(false);
 });
 
-test("known bug: the print button fits on a small phone", async ({ app }) => {
+test("the print button fits on a small phone", async ({ app }) => {
   test.skip(!app.isPhone);
   await openWithPhoto(app);
-  await expect(app.button("Print")).toBeVisible();
-  test.fail();
-  await expect(app.button("Print")).toBeInViewport({ ratio: 1, timeout: 1000 });
+  await expect(app.button("Print")).toBeInViewport({ ratio: 1 });
 });

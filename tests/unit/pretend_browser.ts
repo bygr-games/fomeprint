@@ -33,4 +33,5 @@ export type PretendWindow = {
   localStorage: PretendStorage;
   innerWidth: number;
   innerHeight: number;
+  document: { getElementById(id: string): null };
 };

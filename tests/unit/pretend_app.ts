@@ -12,6 +12,7 @@ export class PretendApp {
     localStorage: new PretendStorage(),
     innerWidth: 390,
     innerHeight: 844,
+    document: { getElementById: () => null },
   };
 
   get storage(): PretendStorage {

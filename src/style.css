@@ -4,6 +4,16 @@
   --third-color: #ff55ff;
   --ui-bar-height: 10svh;
   --ui-bar-padding: 1rem;
+  --stage-actions-gap: 0.5rem;
+  /* Never too small to press, and three always fit next to each other. */
+  --stage-square-button-size: min(
+    max(48px, calc((var(--ui-bar-height) - (var(--ui-bar-padding) * 2)) * 2)),
+    calc(
+      (100vw - (var(--ui-bar-padding) * 2) - (var(--stage-actions-gap) * 2)) / 3
+    )
+  );
+  /* Room for two lines of 18px. */
+  --stage3-messages-height: 45px;
 
   --first-color-dark: color-mix(in srgb, var(--first-color) 80%, black 20%);
   --second-color-dark: color-mix(in srgb, var(--second-color) 80%, black 20%);
@@ -123,24 +133,31 @@ textarea {
   margin-inline: auto;
 }
 
+/*
+ * On a computer the picture leaves room for the bars above and below it; see
+ * getViewportFittedSize. On phones it stays as large as the screen allows: a smaller
+ * picture has fewer dots, also on paper.
+ */
+@media (min-width: 640px) and (min-height: 480px) {
+  #canvasContainer {
+    max-height: calc(
+      100svh - var(--ui-bar-height) - (var(--ui-bar-padding) * 2) -
+        var(--stage-square-button-size) - var(--stage-actions-gap) -
+        var(--stage3-messages-height)
+    );
+  }
+}
+
 .bottom-ui {
-  --ui-square-button-size: max(
-    1px,
-    calc(var(--ui-bar-height) - (var(--ui-bar-padding) * 2))
-  );
-  --stage-square-button-size: calc(var(--ui-square-button-size) * 2);
   display: block;
   text-align: center;
-  height: calc((var(--ui-bar-padding) * 2) + var(--stage-square-button-size));
   padding: var(--ui-bar-padding);
   background-color: var(--third-color-dark);
-  overflow: visible;
 }
 
 .bottom-ui .stage-panel {
   display: block;
   text-align: left;
-  height: 100%;
   width: min(100%, 600px);
   margin-inline: auto;
 }
@@ -148,7 +165,7 @@ textarea {
 .bottom-ui .stage-actions {
   display: flex;
   align-items: stretch;
-  gap: 0.5rem;
+  gap: var(--stage-actions-gap);
   width: 100%;
 }
 
@@ -162,14 +179,22 @@ textarea {
   margin-left: auto;
 }
 
-.bottom-ui .stage3-connection-group {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
+.bottom-ui .stage3-messages {
+  min-height: var(--stage3-messages-height);
+  margin-top: var(--stage-actions-gap);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.bottom-ui .stage3-status {
+  display: flex;
+  align-items: flex-start;
   gap: 0.5rem;
 }
 
 .bottom-ui .stage3-status-dot {
+  flex: none;
+  margin-top: calc((1.25em - 0.6rem) / 2);
   width: 0.6rem;
   height: 0.6rem;
   border-radius: 50%;
@@ -189,7 +214,7 @@ textarea {
 }
 
 .bottom-ui .stage3-status-text {
-  white-space: nowrap;
+  min-width: 0;
 }
 
 .extra-settings {

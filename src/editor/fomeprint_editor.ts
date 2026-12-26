@@ -188,6 +188,8 @@ export class FomeprintEditor {
       new GestureManager(this.canvasContainer, "editorScene");
     }
     window.addEventListener("resize", this.fitCanvasToViewport);
+    // The style sheet, which says how high the picture may be, can come after this.
+    window.addEventListener("load", this.fitCanvasToViewport);
 
     EventDispatcher.getInstance().addEventListener(
       "fomeprint.paperAspectRatio",

@@ -55,60 +55,55 @@ class Stage3 extends KTUComponent {
 
     return (
       <div class="panel-container left-ui stage-panel">
-        <div class="stage3-print-panel">
-          <div class="stage3-actions">
-            <div class="stage-actions stage3-action-buttons">
-              <button
-                type="button"
-                class="ui-square-action-button"
-                aria-label="Back"
-                onclick={() => this.goBack()}
-              >
-                {IconBack()}
-              </button>
-              <button
-                type="button"
-                class="ui-square-action-button"
-                aria-label="Download"
-                onclick={() => this.handleDownloadButton()}
-              >
-                {IconDownload()}
-              </button>
-              <div class="stage3-connection-group">
-                <span
-                  class={`stage3-status-dot stage3-status-${statusKind}`}
-                  aria-hidden="true"
-                ></span>
-                <span class="stage3-status-text" role="status">
-                  {this.statusText()}
-                </span>
-                <button
-                  type="button"
-                  class="ui-square-action-button"
-                  aria-label="Print"
-                  onclick={() => void this.handleConnectButton()}
-                  disabled={
-                    isConnected ||
-                    !supportsBluetooth ||
-                    !secureContext ||
-                    !canConnect
-                  }
-                >
-                  {IconPrint()}
-                </button>
-              </div>
-            </div>
-            {!secureContext && (
-              <div class="stage3-warning">
-                Printing requires HTTPS or localhost.
-              </div>
-            )}
-            {secureContext && !supportsBluetooth && (
-              <div class="stage3-warning">
-                Web Bluetooth is not supported in this browser.
-              </div>
-            )}
+        <div class="stage-actions">
+          <button
+            type="button"
+            class="ui-square-action-button"
+            aria-label="Back"
+            onclick={() => this.goBack()}
+          >
+            {IconBack()}
+          </button>
+          <button
+            type="button"
+            class="ui-square-action-button"
+            aria-label="Download"
+            onclick={() => this.handleDownloadButton()}
+          >
+            {IconDownload()}
+          </button>
+          <button
+            type="button"
+            class="ui-square-action-button"
+            aria-label="Print"
+            onclick={() => void this.handleConnectButton()}
+            disabled={
+              isConnected || !supportsBluetooth || !secureContext || !canConnect
+            }
+          >
+            {IconPrint()}
+          </button>
+        </div>
+        <div class="stage3-messages">
+          <div class="stage3-status">
+            <span
+              class={`stage3-status-dot stage3-status-${statusKind}`}
+              aria-hidden="true"
+            ></span>
+            <span class="stage3-status-text" role="status">
+              {this.statusText()}
+            </span>
           </div>
+          {!secureContext && (
+            <div class="stage3-warning">
+              Printing requires HTTPS or localhost.
+            </div>
+          )}
+          {secureContext && !supportsBluetooth && (
+            <div class="stage3-warning">
+              Web Bluetooth is not supported in this browser.
+            </div>
+          )}
         </div>
       </div>
     );

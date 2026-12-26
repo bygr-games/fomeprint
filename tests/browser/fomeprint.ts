@@ -279,10 +279,6 @@ export class Fomeprint {
   };
 
   private async onScreen(places: Point[]): Promise<Point[]> {
-    // On a computer the buttons and the whole picture don't fit together.
-    await this.canvas.evaluate((canvas) =>
-      canvas.scrollIntoView({ block: "center" }),
-    );
     const box = (await this.canvas.boundingBox())!;
     return places.map(({ x, y }) => ({
       x: box.x + x * box.width,
