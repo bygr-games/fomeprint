@@ -2,7 +2,7 @@
 
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { expect, test, type Fomeprint } from "./fomeprint";
+import { DISC, expect, expectLight, test, type Fomeprint } from "./fomeprint";
 import { pressEagerly } from "./slow_pictures";
 
 declare global {
@@ -63,9 +63,17 @@ test("a refused camera gives a message, until it is allowed", async ({
   await expect(app.button("Take photo")).toBeDisabled();
   await app.keepScreenshot("camera-refused");
 
+  // A button that is held down when the camera starts still does its work.
+  await app.button("Mirror picture").hover();
+  await page.mouse.down();
   await page.evaluate(() => window.allowCamera());
   await expect(app.button("Take photo")).toBeEnabled();
   await expect(app.status).toBeHidden();
+  await page.mouse.up();
+  await app.sees((picture) =>
+    expectLight(picture.light(), { ...DISC, x: 1 - DISC.x }),
+  );
+  await app.button("Mirror picture").click();
   await app.takePhoto();
 });
 

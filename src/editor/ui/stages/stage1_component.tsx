@@ -1,6 +1,7 @@
 import jsx from "../jsx";
 import {
   DataStore,
+  EventDispatcher,
   KTUComponent,
   type CameraLayerState,
 } from "fra.ktu.red-component";
@@ -31,7 +32,7 @@ class Stage1 extends KTUComponent {
   constructor(props: { binding?: string }) {
     const baseBinding = props.binding ?? "fomeprint.stage";
     super({
-      binding: `${baseBinding},activeThingId,editorScene.layers,fomeprint.photographedLayerId,fomeprint.photoMessage,fomeprint.cameraState`,
+      binding: `${baseBinding},activeThingId,editorScene.layers,fomeprint.photographedLayerId,fomeprint.photoMessage`,
     });
   }
 
@@ -39,6 +40,58 @@ class Stage1 extends KTUComponent {
     return {
       "fomeprint.stage": 1,
     };
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    EventDispatcher.getInstance().addEventListener(
+      "fomeprint.cameraState",
+      "update",
+      this.showCameraState,
+    );
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    EventDispatcher.getInstance().removeEventListener(
+      "fomeprint.cameraState",
+      "update",
+      this.showCameraState,
+    );
+  }
+
+  /**
+   * Changes only what depends on the camera. Drawing everything again would replace
+   * the buttons, and a button that is being pressed at that moment would do nothing.
+   */
+  private readonly showCameraState = (): void => {
+    const button = this.querySelector<HTMLButtonElement>(
+      'button[aria-label="Take photo"]',
+    );
+    if (!button) {
+      return; // Another screen.
+    }
+    button.disabled = !this.canTakePhoto();
+    this.querySelector(".stage3-messages")?.remove();
+    const messages = this.renderMessages();
+    if (messages) {
+      this.querySelector(".stage-panel")!.append(messages);
+    }
+  };
+
+  private isBusy(): boolean {
+    return isTakingPhoto(
+      DataStore.getInstance().getStore("fomeprint.cameraLayerId"),
+    );
+  }
+
+  private canTakePhoto(): boolean {
+    return (
+      !this.isBusy() &&
+      isCameraShowing(
+        DataStore.getInstance().getStore("fomeprint.cameraLayerId"),
+      )
+    );
   }
 
   private currentStage(): number {
@@ -54,16 +107,7 @@ class Stage1 extends KTUComponent {
       return <div></div>;
     }
 
-    const cameraLayerId = DataStore.getInstance().getStore(
-      "fomeprint.cameraLayerId",
-    );
-    const isBusy = isTakingPhoto(cameraLayerId);
-    const cameraState: CameraState | undefined =
-      this.bindingData["fomeprint.cameraState"];
-    const messages = [
-      this.bindingData["fomeprint.photoMessage"],
-      cameraState && CAMERA_PROBLEMS[cameraState],
-    ].filter(Boolean);
+    const isBusy = this.isBusy();
 
     return (
       <div class="panel-container left-ui stage-panel">
@@ -91,26 +135,41 @@ class Stage1 extends KTUComponent {
             class="ui-square-action-button"
             aria-label="Take photo"
             onclick={() => this.snapshotCameraLayer()}
-            disabled={isBusy || !isCameraShowing(cameraLayerId)}
+            disabled={!this.canTakePhoto()}
           >
             {IconCamera()}
           </button>
         </div>
-        {messages.length > 0 && (
-          <div class="stage3-messages">
-            {messages.map((message) => (
-              <div class="stage3-status">
-                <span
-                  class="stage3-status-dot stage3-status-warn"
-                  aria-hidden="true"
-                ></span>
-                <span class="stage3-status-text" role="status">
-                  {message}
-                </span>
-              </div>
-            ))}
+        {this.renderMessages()}
+      </div>
+    );
+  }
+
+  private renderMessages(): Element | null {
+    const store = DataStore.getInstance();
+    const cameraState: CameraState | undefined = store.getStore(
+      "fomeprint.cameraState",
+    );
+    const messages = [
+      store.getStore("fomeprint.photoMessage"),
+      cameraState && CAMERA_PROBLEMS[cameraState],
+    ].filter(Boolean);
+    if (messages.length === 0) {
+      return null;
+    }
+    return (
+      <div class="stage3-messages">
+        {messages.map((message) => (
+          <div class="stage3-status">
+            <span
+              class="stage3-status-dot stage3-status-warn"
+              aria-hidden="true"
+            ></span>
+            <span class="stage3-status-text" role="status">
+              {message}
+            </span>
           </div>
-        )}
+        ))}
       </div>
     );
   }
