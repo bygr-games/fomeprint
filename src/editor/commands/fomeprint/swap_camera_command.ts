@@ -8,6 +8,7 @@ import {
 import { getThingById } from "../../helpers/active_helper";
 import { executeCommand } from "../../../ktu/helpers/commands_manager";
 import { SetLayerFieldCommand } from "../layers/set_layer_field_command";
+import { isTakingPhoto } from "../layers/snapshot_camera_to_video_layer_command";
 import { FireErrorMessageCommand } from "./fire_error_message_command";
 
 export class SwapCameraCommand implements ICommand {
@@ -31,7 +32,7 @@ export class SwapCameraCommand implements ICommand {
       const layerId: number | null = DataStore.getInstance().getStore(
         "fomeprint.cameraLayerId",
       );
-      if (layerId === null) {
+      if (layerId === null || isTakingPhoto(layerId)) {
         return; // The photo was taken meanwhile.
       }
       const cameras: CameraDeviceOption[] = DataStore.getInstance().getStore(

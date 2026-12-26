@@ -94,3 +94,16 @@ test("does nothing if the photo is taken meanwhile", async () => {
   expect(chosen()).toBe("");
   expect(app().messages).toEqual([]);
 });
+
+test("does nothing while a photo is being taken", async () => {
+  cameraIds = ["front", "back"];
+  app().load();
+  run("front");
+  const before = chosen();
+  DataStore.getInstance().setStore(
+    "fomeprint.photographedLayerId",
+    app().get("fomeprint.cameraLayerId"),
+  );
+  await press();
+  expect(chosen()).toBe(before);
+});

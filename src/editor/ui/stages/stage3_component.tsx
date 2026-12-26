@@ -8,10 +8,18 @@ import { executeCommand } from "../../../ktu/helpers/commands_manager";
 import { IconBack, IconDownload, IconPrint } from "../../helpers/icons";
 import { SetFomeprintStageCommand } from "../../commands/fomeprint/set_fomeprint_stage_command";
 import { FireErrorMessageCommand } from "../../commands/fomeprint/fire_error_message_command";
+import { DeleteLayerCommand } from "../../commands/layers/delete_layer_command";
+import { isSticker } from "../../helpers/sticker_helper";
+import {
+  drawNow,
+  getLayersWithoutPicture,
+  waitForPictures,
+} from "../../managers/picture_loader";
 
 class Stage3 extends KTUComponent {
   private readonly printer = getPhomemoBluetoothPrinter();
   private printerStatus: PhomemoPrinterStatus;
+  private isDownloadWaiting = false;
 
   constructor(props: { binding?: string }) {
     const baseBinding = props.binding ?? "fomeprint.stage";
@@ -68,7 +76,7 @@ class Stage3 extends KTUComponent {
             type="button"
             class="ui-square-action-button"
             aria-label="Download"
-            onclick={() => this.handleDownloadButton()}
+            onclick={() => void this.handleDownloadButton()}
           >
             {IconDownload()}
           </button>
@@ -142,10 +150,49 @@ class Stage3 extends KTUComponent {
     return "warn";
   }
 
+  private say(message: string): void {
+    this.printerStatus = { ...this.printerStatus, message };
+    this.reRender();
+  }
+
+  /** Waits until all pictures are there. Gives a message if they won't be. */
+  private async findProblemWithPictures(): Promise<string | undefined> {
+    if (getLayersWithoutPicture().length === 0) {
+      return undefined;
+    }
+
+    const layers = await waitForPictures();
+    if (this.currentStage() !== 3) {
+      return "Stopped, because you went back.";
+    }
+    if (layers.length === 0) {
+      return undefined;
+    }
+
+    const stickers = layers.filter(isSticker);
+    if (stickers.length < layers.length) {
+      return "The photo could not be loaded.";
+    }
+    // It can't be seen, so the guest couldn't delete it.
+    for (const { id } of stickers) {
+      executeCommand(new DeleteLayerCommand(id));
+    }
+    executeCommand(new SetFomeprintStageCommand(3)); // with nothing selected
+    return "A sticker could not be loaded, and was removed.";
+  }
+
   private async handleConnectButton(): Promise<void> {
     try {
+      // Connecting goes first: browsers only allow it right after a press.
+      const findingProblem = this.findProblemWithPictures();
       if (this.printerStatus.connection !== "connected") {
         await this.printer.connect();
+      }
+      const problem = await findingProblem;
+      if (problem) {
+        await this.printer.disconnect();
+        this.say(problem);
+        return;
       }
       this.handlePrintButton();
     } catch (error) {
@@ -184,6 +231,7 @@ class Stage3 extends KTUComponent {
     }
 
     try {
+      drawNow();
       await this.printer.printCanvas(canvas);
       void this.disconnectAfterPrintSettles();
     } catch (error) {
@@ -218,7 +266,24 @@ class Stage3 extends KTUComponent {
     }
   }
 
-  private handleDownloadButton(): void {
+  private async handleDownloadButton(): Promise<void> {
+    if (this.isDownloadWaiting) {
+      return;
+    }
+    if (getLayersWithoutPicture().length > 0) {
+      this.isDownloadWaiting = true;
+      this.say("Loading the picture...");
+      const problem = await this.findProblemWithPictures();
+      this.isDownloadWaiting = false;
+      this.say(problem ?? this.printer.getStatus().message);
+      if (problem) {
+        return;
+      }
+    }
+    this.download();
+  }
+
+  private download(): void {
     const canvas = document.querySelector(
       "#canvasContainer canvas",
     ) as HTMLCanvasElement | null;
@@ -235,6 +300,7 @@ class Stage3 extends KTUComponent {
     const fileNameBase = this.buildDownloadFileNameBase();
     this.downloadEditorSceneState(fileNameBase);
 
+    drawNow();
     canvas.toBlob((blob) => {
       if (blob) {
         this.downloadBlob(blob, `${fileNameBase}.png`);

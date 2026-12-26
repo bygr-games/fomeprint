@@ -5,7 +5,10 @@ import {
   type CameraLayerState,
 } from "fra.ktu.red-component";
 import { executeCommand } from "../../../ktu/helpers/commands_manager";
-import { SnapshotCameraToVideoLayerCommand } from "../../commands/layers/snapshot_camera_to_video_layer_command";
+import {
+  isTakingPhoto,
+  SnapshotCameraToVideoLayerCommand,
+} from "../../commands/layers/snapshot_camera_to_video_layer_command";
 import { SetLayerFieldCommand } from "../../commands/layers/set_layer_field_command";
 import { getThingById } from "../../helpers/active_helper";
 import {
@@ -18,7 +21,9 @@ import { SwapCameraCommand } from "../../commands/fomeprint/swap_camera_command"
 class Stage1 extends KTUComponent {
   constructor(props: { binding?: string }) {
     const baseBinding = props.binding ?? "fomeprint.stage";
-    super({ binding: `${baseBinding},activeThingId,editorScene.layers` });
+    super({
+      binding: `${baseBinding},activeThingId,editorScene.layers,fomeprint.photographedLayerId,fomeprint.photoMessage`,
+    });
   }
 
   defaultBinding(): Record<string, any> {
@@ -40,6 +45,11 @@ class Stage1 extends KTUComponent {
       return <div></div>;
     }
 
+    const isBusy = isTakingPhoto(
+      DataStore.getInstance().getStore("fomeprint.cameraLayerId"),
+    );
+    const message = this.bindingData["fomeprint.photoMessage"];
+
     return (
       <div class="panel-container left-ui stage-panel">
         <div class="stage-actions stage1-actions">
@@ -48,6 +58,7 @@ class Stage1 extends KTUComponent {
             class="ui-square-action-button"
             aria-label="Swap camera"
             onclick={() => this.swapCamera()}
+            disabled={isBusy}
           >
             {IconSwap()}
           </button>
@@ -56,6 +67,7 @@ class Stage1 extends KTUComponent {
             class="ui-square-action-button"
             aria-label="Mirror picture"
             onclick={() => this.toggleFlip()}
+            disabled={isBusy}
           >
             {IconMirror()}
           </button>
@@ -64,10 +76,24 @@ class Stage1 extends KTUComponent {
             class="ui-square-action-button"
             aria-label="Take photo"
             onclick={() => this.snapshotCameraLayer()}
+            disabled={isBusy}
           >
             {IconCamera()}
           </button>
         </div>
+        {message && (
+          <div class="stage3-messages">
+            <div class="stage3-status">
+              <span
+                class="stage3-status-dot stage3-status-warn"
+                aria-hidden="true"
+              ></span>
+              <span class="stage3-status-text" role="status">
+                {message}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
     );
   }

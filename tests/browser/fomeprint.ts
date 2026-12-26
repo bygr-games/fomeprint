@@ -161,7 +161,7 @@ export class Fomeprint {
     await this.sees((picture) => expectLight(picture.light(), { ...DISC, y }));
   }
 
-  /** Takes a photo, and waits until it is there: at first the picture is white. */
+  /** Takes a photo, and waits until it is there. */
   async takePhoto(): Promise<void> {
     await this.button("Take photo").click();
     await expect(this.button("Stickers")).toBeVisible();

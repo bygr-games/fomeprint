@@ -1,20 +1,14 @@
 import { readFile } from "node:fs/promises";
 import type { Download } from "@playwright/test";
-import sharp from "sharp";
+import { collectDownloads, readPicture } from "./downloads";
 import { DISC, expect, expectLight, test, type Fomeprint } from "./fomeprint";
-import { PARTS, Picture } from "./picture";
 
 /** Downloads the picture, and the scene that can be opened again. */
 async function download(app: Fomeprint): Promise<[Download, Download]> {
-  const downloads: Download[] = [];
-  app.page.on("download", (download) => downloads.push(download));
+  const downloads = collectDownloads(app.page);
   await app.button("Next").click();
   await app.button("Download").click();
-  await expect.poll(() => downloads.length).toBe(2);
-
-  const named = (end: string) =>
-    downloads.find((file) => file.suggestedFilename().endsWith(end))!;
-  return [named(".png"), named(".fomeprint.red")];
+  return downloads.pictureAndScene();
 }
 
 test("download gives the picture as it was on the screen", async ({ app }) => {
@@ -23,16 +17,7 @@ test("download gives the picture as it was on the screen", async ({ app }) => {
   const [picture] = await download(app);
 
   expect(picture.suggestedFilename()).toMatch(/^fomeprint-\d{8}-\d{6}\.png$/);
-  const pixels = await sharp(await picture.path())
-    .flatten({ background: "white" })
-    .greyscale()
-    .resize(PARTS, PARTS, { kernel: "linear" })
-    .raw()
-    .toBuffer();
-  const parts = Array.from({ length: PARTS }, (_, row) =>
-    [...pixels.subarray(row * PARTS, (row + 1) * PARTS)].map((p) => p / 255),
-  );
-  expectLight(new Picture(parts).light(), DISC);
+  expectLight((await readPicture(picture)).light(), DISC);
 });
 
 test("a saved scene opens again", async ({ app, page }) => {

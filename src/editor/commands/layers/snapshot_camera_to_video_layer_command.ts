@@ -8,6 +8,9 @@ import {
 import { Rectangle, type Application } from "pixi.js";
 import type { ICommand } from "../icommand";
 import { touchThingsById } from "../../helpers/active_helper";
+import { loadPicture } from "../../managers/picture_loader";
+import { executeCommand } from "../../../ktu/helpers/commands_manager";
+import { FireErrorMessageCommand } from "../fomeprint/fire_error_message_command";
 
 type RuntimeLayer = {
   id: number;
@@ -20,6 +23,11 @@ type RuntimeLayer = {
     };
   };
 };
+
+/** Whether the photo of this camera layer is still being made. */
+export const isTakingPhoto = (cameraLayerId: number): boolean =>
+  DataStore.getInstance().getStore("fomeprint.photographedLayerId") ===
+  cameraLayerId;
 
 export class SnapshotCameraToVideoLayerCommand implements ICommand {
   historyLabel = "SnapshotCameraToVideoLayerCommand";
@@ -34,8 +42,10 @@ export class SnapshotCameraToVideoLayerCommand implements ICommand {
   revert(): void {}
 
   private async captureAndCreateVideoLayer(): Promise<void> {
+    let photographedLayerId: number | null = null;
+    let video: HTMLVideoElement | undefined;
     try {
-      const sceneState = DataStore.getInstance().getStore(this.sceneStateId) as
+      let sceneState = DataStore.getInstance().getStore(this.sceneStateId) as
         | SceneState
         | undefined;
       if (!sceneState) {
@@ -48,6 +58,9 @@ export class SnapshotCameraToVideoLayerCommand implements ICommand {
       ) as CameraLayerState | undefined;
       if (!cameraLayer) {
         console.warn("[snapshot] no camera layer available");
+        return;
+      }
+      if (isTakingPhoto(cameraLayer.id)) {
         return;
       }
 
@@ -71,12 +84,32 @@ export class SnapshotCameraToVideoLayerCommand implements ICommand {
         return;
       }
 
-      const base64Frame = await this.captureFullCameraFrame(
+      photographedLayerId = cameraLayer.id;
+      DataStore.getInstance().setStore(
+        "fomeprint.photographedLayerId",
+        photographedLayerId,
+      );
+      DataStore.getInstance().setStore("fomeprint.photoMessage", "");
+
+      const capturing = this.captureFullCameraFrame(
         cameraLayer,
         runtimeCameraLayer,
         application,
         runtimeLayers,
       );
+      // The camera's last picture stays until the photo can take its place.
+      video = runtimeCameraLayer.mainSprite.texture?.source?.resource;
+      video?.pause?.();
+      const base64Frame = await capturing;
+      await loadPicture(base64Frame);
+
+      // Resizing makes another scene of the same layers, and a reset other layers.
+      sceneState = DataStore.getInstance().getStore(
+        this.sceneStateId,
+      ) as SceneState;
+      if (!sceneState.layers.includes(cameraLayer)) {
+        return;
+      }
 
       const imageHash = cacheAsset(this.sceneStateId, base64Frame);
       const videoLayer = VideoLayer.getDefaultState(this.sceneStateId);
@@ -92,11 +125,7 @@ export class SnapshotCameraToVideoLayerCommand implements ICommand {
       const cameraLayerIndex = sceneState.layers.findIndex(
         (layer) => layer.id === cameraLayer.id,
       );
-      if (cameraLayerIndex >= 0) {
-        sceneState.layers.splice(cameraLayerIndex, 1, videoLayer);
-      } else {
-        sceneState.layers.push(videoLayer);
-      }
+      sceneState.layers.splice(cameraLayerIndex, 1, videoLayer);
 
       DataStore.getInstance().touch(`${this.sceneStateId}.layers`);
       DataStore.getInstance().touch(
@@ -115,6 +144,22 @@ export class SnapshotCameraToVideoLayerCommand implements ICommand {
       DataStore.getInstance().setStore("fomeprint.stage", 2);
     } catch (error) {
       console.error("[snapshot] failed to capture camera frame", error);
+      if (
+        photographedLayerId !== null &&
+        isTakingPhoto(photographedLayerId) &&
+        photographedLayerId ===
+          DataStore.getInstance().getStore("fomeprint.cameraLayerId")
+      ) {
+        const message = "Could not take the photo. Please try again.";
+        DataStore.getInstance().setStore("fomeprint.photoMessage", message);
+        executeCommand(new FireErrorMessageCommand(message));
+        // Without a stream it can't play, and then there is nothing to see either.
+        video?.play?.().catch(() => undefined);
+      }
+    } finally {
+      if (photographedLayerId !== null && isTakingPhoto(photographedLayerId)) {
+        DataStore.getInstance().setStore("fomeprint.photographedLayerId", null);
+      }
     }
   }
 

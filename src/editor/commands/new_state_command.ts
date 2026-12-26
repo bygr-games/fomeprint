@@ -133,6 +133,8 @@ export class NewStateCommand implements ICommand {
     console.log("Camera layer ID:", cameraLayer.id);
     DataStore.getInstance().setStore("fomeprint.cameraLayerId", cameraLayer.id);
     DataStore.getInstance().setStore("fomeprint.videoLayerId", null);
+    DataStore.getInstance().setStore("fomeprint.photographedLayerId", null);
+    DataStore.getInstance().setStore("fomeprint.photoMessage", "");
 
     DataStore.getInstance().setStore(
       "fomeprint.shaderIds",

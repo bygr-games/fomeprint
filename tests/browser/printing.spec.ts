@@ -1,6 +1,19 @@
 import type { Page } from "@playwright/test";
-import { expect, expectLight, test, type Fomeprint } from "./fomeprint";
+import {
+  DISC,
+  LOW_LEFT,
+  expect,
+  expectLight,
+  test,
+  type Fomeprint,
+} from "./fomeprint";
 import { readPrint } from "./print";
+import {
+  photoWasHeldUp,
+  pressEagerly,
+  slowDownPhotos,
+  slowDownStickers,
+} from "./slow_pictures";
 
 async function openWithPhoto(app: Fomeprint): Promise<void> {
   await app.open();
@@ -80,6 +93,41 @@ test("take a photo, add a sticker, move and turn it, choose paper, print", async
   const sticker = print.picture.light(left);
   expectLight(sticker, { x: 0.3, y: 0.7 });
   expect(sticker.height * 30).toBeGreaterThan(2 * sticker.width * 50);
+});
+
+test("a print as early as possible has the photo", async ({ app, page }) => {
+  await slowDownPhotos(page);
+  await app.open();
+  await pressEagerly(page, "Take photo", "Next", "Print");
+  await isPrinted(app);
+  await photoWasHeldUp(page);
+  expectLight(readPrint(await bytesAtPrinter(page)).picture.light(), DISC);
+});
+
+test("a print waits for a sticker", async ({ app, page }) => {
+  await slowDownStickers(page);
+  await app.open();
+  await app.takePhoto();
+  await pressEagerly(page, "Stickers", "Accesories", "Accesories 5", "Next");
+  await pressEagerly(page, "Print");
+  await isPrinted(app);
+  const { picture } = readPrint(await bytesAtPrinter(page));
+  expectLight(picture.light(LOW_LEFT), { x: 0.5, y: 0.5 });
+});
+
+test("a sticker that can't be loaded: nothing is printed, and the printer is let go", async ({
+  app,
+  page,
+}) => {
+  await slowDownStickers(page, { isMissing: true });
+  await app.open();
+  await app.takePhoto();
+  await pressEagerly(page, "Stickers", "Accesories", "Accesories 5", "Next");
+  await pressEagerly(page, "Print");
+  await expect(app.status).toContainText("sticker could not be loaded");
+  expect(await bytesAtPrinter(page)).toEqual([]);
+  expect(await isConnected(page)).toBe(false);
+  await printsAgain(app);
 });
 
 test("the guest closes the list of printers", async ({ app, page }) => {
