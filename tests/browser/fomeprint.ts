@@ -45,13 +45,13 @@ function bundle(name: string): Promise<string> {
 }
 
 /**
- * Runs in the page: draws at most 10 times a second instead of 60. Without a graphics
+ * Runs in the page: draws at most 3 times a second instead of 60. Without a graphics
  * card each drawing is a lot of work, and several tests run at the same time.
  */
 function drawLessOften(): void {
   const waitForFrame = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (draw) =>
-    window.setTimeout(() => waitForFrame(draw), 100);
+    window.setTimeout(() => waitForFrame(draw), 300);
   window.cancelAnimationFrame = (id) => window.clearTimeout(id);
 }
 

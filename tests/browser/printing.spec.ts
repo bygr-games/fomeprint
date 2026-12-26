@@ -23,7 +23,7 @@ async function isPrinted(app: Fomeprint): Promise<void> {
           const last = window.pretendBluetooth.printer.writes.at(-1);
           return last && [...last.bytes].slice(0, 2);
         }),
-      { timeout: 40_000 },
+      { timeout: 60_000 },
     )
     .toEqual([0x1b, 0x4a]);
   await expect(app.status).not.toContainText("Printing");

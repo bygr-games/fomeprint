@@ -36,7 +36,7 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   workers: process.env.CI ? 2 : 3,
-  timeout: 60_000,
+  timeout: 120_000,
   use: {
     baseURL: site,
     trace: { mode: "retain-on-failure", screenshots: false },
