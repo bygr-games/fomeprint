@@ -2,7 +2,7 @@ import { type PretendWindow, PretendStorage } from "./pretend_browser";
 import { afterEach, beforeEach, spyOn } from "bun:test";
 import { DataStore } from "fra.ktu.red-component";
 import { NewStateCommand } from "../../src/editor/commands/new_state_command";
-import { startWithDefaultPaper } from "../../src/editor/helpers/paper_choice";
+import { startWithRememberedPaper } from "../../src/editor/helpers/paper_choice";
 import { setupStore } from "../../src/editor/managers/store_manager";
 import { executeCommand } from "../../src/ktu/helpers/commands_manager";
 
@@ -30,7 +30,7 @@ export class PretendApp {
   /** Opens the page, or loads it again: only what was saved is still there. */
   load(): void {
     Reflect.set(DataStore, "_instance", undefined);
-    startWithDefaultPaper();
+    startWithRememberedPaper();
     executeCommand(new NewStateCommand());
     setupStore();
   }

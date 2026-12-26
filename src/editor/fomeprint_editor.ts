@@ -14,7 +14,7 @@ import { MouseManager } from "./managers/mouse_manager";
 import { TouchManager } from "./managers/touch_manager";
 import { ExtraSettingsComponent } from "./ui/extra_settings";
 import { setupStore } from "./managers/store_manager";
-import { startWithDefaultPaper } from "./helpers/paper_choice";
+import { startWithRememberedPaper } from "./helpers/paper_choice";
 import { getViewportFittedSize } from "./helpers/viewport_fit";
 
 export class FomeprintEditor {
@@ -158,7 +158,7 @@ export class FomeprintEditor {
     this.bottomUIContainer = bottomUIContainer;
     this.extraSettingsContainer = extraSettingsContainer;
     this.mouseManager = new MouseManager("editorScene");
-    startWithDefaultPaper();
+    startWithRememberedPaper();
     executeCommand(new NewStateCommand());
     this.updateHistoryStage(this.currentStage(), true);
 

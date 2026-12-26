@@ -91,8 +91,10 @@ export class NewStateCommand implements ICommand {
     ditheringShader.visible = isDitherMode;
     posterizeShader.visible = !isDitherMode;
 
-    const defaultPaperAspectRatio = 1;
-    const fittedSize = getViewportFittedSize(defaultPaperAspectRatio);
+    // The chosen paper stays.
+    const fittedSize = getViewportFittedSize(
+      DataStore.getInstance().getStore("fomeprint.paperAspectRatio"),
+    );
 
     const state: SceneState = {
       name: getStartingName(),
@@ -111,12 +113,6 @@ export class NewStateCommand implements ICommand {
     };
     clearCommands();
     clearRedo();
-    DataStore.getInstance().setStore("fomeprint.paperSize", "50x50");
-    DataStore.getInstance().setStore(
-      "fomeprint.paperAspectRatio",
-      defaultPaperAspectRatio,
-    );
-
     DataStore.getInstance().setStore(
       "fomeprint.adjustmentShaderId",
       adjustmentShader.id,

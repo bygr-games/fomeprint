@@ -1,4 +1,4 @@
-type PaperSizeOption = {
+export type PaperSizeOption = {
   value: string;
   label: string;
   widthMm: number;
