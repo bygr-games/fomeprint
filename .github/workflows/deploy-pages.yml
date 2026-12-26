@@ -16,10 +16,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  # Where the site is published; the browser tests open it there too.
-  VITE_BASE_PATH: /${{ github.event.repository.name }}/
-
 jobs:
   check:
     runs-on: ubuntu-latest

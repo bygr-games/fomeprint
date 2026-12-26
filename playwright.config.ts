@@ -3,12 +3,9 @@ import { dirname } from "node:path";
 import { defineConfig } from "@playwright/test";
 import { firstCameraAsY4m } from "./tests/browser/pretend_picture";
 
-// The built site, at the path it will be published under (see vite.config.ts).
+// The built site.
 const PORT = 4391;
-const site = new URL(
-  process.env.VITE_BASE_PATH || "/",
-  `http://localhost:${PORT}`,
-).href;
+const site = `http://localhost:${PORT}/`;
 
 const camera = `${import.meta.dirname}/browser-results/camera.y4m`;
 if (process.env.TEST_WORKER_INDEX === undefined) {
