@@ -62,7 +62,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Install the browsers
-        run: bun scripts/playwright.ts install --with-deps chromium-headless-shell webkit
+        run: bun --bun playwright install --with-deps chromium-headless-shell webkit
 
       - name: Take, decorate and print in a browser
         run: bun run test:browser

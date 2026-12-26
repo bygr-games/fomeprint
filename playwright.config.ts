@@ -3,6 +3,13 @@ import { dirname } from "node:path";
 import { defineConfig } from "@playwright/test";
 import { firstCameraAsY4m } from "./tests/browser/pretend_picture";
 
+// On Windows an older Bun waits forever for the browser it started.
+if (!Bun.semver.satisfies(Bun.version, ">=1.5.0")) {
+  throw new Error(
+    `The browser tests need Bun 1.5.0 or later; this is ${Bun.version}.`,
+  );
+}
+
 // The built site.
 const PORT = 4391;
 const site = `http://localhost:${PORT}/`;

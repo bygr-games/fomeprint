@@ -2,19 +2,19 @@
   "name": "fomeprint",
   "private": true,
   "version": "0.0.0",
-  "packageManager": "bun@1.3.10",
+  "packageManager": "bun@1.5.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
-    "test": "tsc -p tests && bun test ./tests/unit",
-    "test:browser": "vite build && bun scripts/playwright.ts test",
-    "preview": "vite preview",
+    "dev": "bun --bun vite",
+    "build": "bun --bun tsc && bun --bun vite build",
+    "test": "bun --bun tsc -p tests && bun test ./tests/unit",
+    "test:browser": "bun --bun vite build && bun --bun playwright test",
+    "preview": "bun --bun vite preview",
     "fill:svg-gaps-white": "bun scripts/fill-svg-enclosed-gaps-white.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
-    "@types/bun": "1.3.10",
+    "@types/bun": "1.5.0",
     "texsaur": "1.0.7",
     "typescript": "6.0.3",
     "vite": "8.2.0"
@@ -22,9 +22,5 @@
   "dependencies": {
     "fra.ktu.red-component": "0.1.0-alpha.50",
     "sharp": "0.34.5"
-  },
-  "optionalDependencies": {
-    "@oven/bun-linux-x64": "1.5.0",
-    "@oven/bun-windows-x64": "1.5.0"
   }
 }
