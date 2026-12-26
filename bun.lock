@@ -5,13 +5,13 @@
     "": {
       "name": "fomeprint",
       "dependencies": {
-        "fra.ktu.red-component": "alpha",
-        "sharp": "^0.34.4",
+        "fra.ktu.red-component": "0.1.0-alpha.37",
+        "sharp": "0.34.5",
       },
       "devDependencies": {
-        "texsaur": "^1.0.7",
-        "typescript": "~6.0.2",
-        "vite": "^8.2.0",
+        "texsaur": "1.0.7",
+        "typescript": "6.0.3",
+        "vite": "8.2.0",
       },
     },
   },
@@ -118,7 +118,7 @@
 
     "fdir": ["fdir@6.5.0", "", { "peerDependencies": { "picomatch": "^3 || ^4" } }, "sha512-tIbYtZbucOs0BRGqPJkshJUYdL+SDH7dVM8gjy+ERp3WAUjLEFJE+02kanyHtwjWOnwrKYBiwAmM0p4kLJAnXg=="],
 
-    "fra.ktu.red-component": ["fra.ktu.red-component@0.1.0-alpha.32", "", { "dependencies": { "js-md5": "^0.8.3", "jszip": "^3.10.1", "pixi.js": "^8.18.1", "rand-seed": "^3.0.0" } }, "sha512-j5vUhI4cxWx1ymBwQ2tZn90kM9ky4NvuQiKtSo0aa9+xlHNER+5dPzBQ9yN/uzMZlD9dmkED65GAIleyeW+BXA=="],
+    "fra.ktu.red-component": ["fra.ktu.red-component@0.1.0-alpha.37", "", { "dependencies": { "js-md5": "^0.8.3", "jszip": "^3.10.1", "pixi.js": "^8.18.1", "rand-seed": "^3.0.0" } }, "sha512-Nv346ZkIVOSuz4D4EXMxJ0c8vK1cHaUL1JcQKbAtFVqsWAC1+hfFh4N3hWr4DxyoDsTPf+1dp4mVeMSlw9dHrw=="],
 
     "fsevents": ["fsevents@2.3.3", "", { "os": "darwin" }, "sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw=="],
 

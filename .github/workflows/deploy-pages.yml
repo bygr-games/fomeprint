@@ -1,22 +1,23 @@
-name: Deploy GitHub Pages
+name: Check and publish
 
 on:
   push:
     branches:
-      - master
+      - "**"
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
+# One run at a time per branch or pull request, so that an older build can never
+# replace a newer one and nothing outside master can stop a deployment.
 concurrency:
-  group: github-pages
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build:
+  check:
     runs-on: ubuntu-latest
 
     steps:
@@ -26,29 +27,30 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          # The version in "packageManager"
+          bun-version-file: package.json
 
       - name: Install dependencies
-        run: |
-          bun install
-          bun update fra.ktu.red-component
+        run: bun install --frozen-lockfile
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-
-      - name: Build site
+      - name: Check types and build site
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
         run: bun run build
 
       - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/master'
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
 
   deploy:
-    needs: build
+    if: github.ref == 'refs/heads/master'
+    needs: check
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

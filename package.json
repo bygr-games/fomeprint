@@ -2,7 +2,7 @@
   "name": "fomeprint",
   "private": true,
   "version": "0.0.0",
-  "packageManager": "bun@1.2.21",
+  "packageManager": "bun@1.3.10",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,12 +11,12 @@
     "fill:svg-gaps-white": "bun scripts/fill-svg-enclosed-gaps-white.mjs"
   },
   "devDependencies": {
-    "texsaur": "^1.0.7",
-    "typescript": "~6.0.2",
-    "vite": "^8.2.0"
+    "texsaur": "1.0.7",
+    "typescript": "6.0.3",
+    "vite": "8.2.0"
   },
   "dependencies": {
-    "fra.ktu.red-component": "alpha",
-    "sharp": "^0.34.4"
+    "fra.ktu.red-component": "0.1.0-alpha.37",
+    "sharp": "0.34.5"
   }
 }

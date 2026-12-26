@@ -9,7 +9,6 @@ import { SnapshotCameraToVideoLayerCommand } from "../../commands/layers/snapsho
 import { SetLayerFieldCommand } from "../../commands/layers/set_layer_field_command";
 import { getThingById } from "../../helpers/active_helper";
 import {
-  IconSnapshot,
   IconSwap,
   IconMirror,
   IconCamera,
