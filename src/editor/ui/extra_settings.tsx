@@ -4,9 +4,9 @@ import { AdjustmentBrightnessControlComponent } from "./controls/adjustment_brig
 import { AdjustmentContrastControlComponent } from "./controls/adjustment_contrast_control";
 import { BayerPixelSizeControlComponent } from "./controls/bayer_pixel_size_control";
 import { PosterizeThresholdControlComponent } from "./controls/posterize_threshold_control";
+import { choosePaper, isPaperSelected } from "../helpers/paper_choice";
 import { PAPER_SIZES } from "../helpers/paper_helper";
 import { executeCommand } from "../../ktu/helpers/commands_manager";
-import { UpdateEditorSceneSizeForAspectRatioCommand } from "../commands/fomeprint/update_editor_scene_size_for_aspect_ratio_command";
 import { SetDitherThresholdModeCommand } from "../commands/shaders/set_dither_threshold_mode_command";
 
 class ExtraSettings extends KTUComponent {
@@ -36,18 +36,13 @@ class ExtraSettings extends KTUComponent {
                   if (!target) {
                     return;
                   }
-                  this.handlePaperSizeChange(target.value);
+                  choosePaper(target.value);
                 }}
               >
                 {PAPER_SIZES.map((paperSize) => (
                   <option
                     value={paperSize.value}
-                    selected={
-                      paperSize.value ===
-                      DataStore.getInstance().getStore(
-                        "fomeprint.selectedPaper",
-                      )
-                    }
+                    selected={isPaperSelected(paperSize.value)}
                   >
                     {paperSize.label}
                   </option>
@@ -120,18 +115,6 @@ class ExtraSettings extends KTUComponent {
           </div>
         </div>
       </div>
-    );
-  }
-  private handlePaperSizeChange(value: string) {
-    const selected = PAPER_SIZES.find((paperSize) => paperSize.value === value);
-    if (!selected) {
-      return;
-    }
-
-    DataStore.getInstance().setStore("fomeprint.paperSize", selected.value);
-
-    executeCommand(
-      new UpdateEditorSceneSizeForAspectRatioCommand(selected.aspectRatio),
     );
   }
   private toggleDitherThresholdMode() {

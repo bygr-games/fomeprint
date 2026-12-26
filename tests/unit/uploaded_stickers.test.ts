@@ -1,0 +1,98 @@
+import { pretendAppForEachTest } from "./pretend_app";
+import { describe, expect, test } from "bun:test";
+import {
+  addUploadedSticker,
+  getCategories,
+  removeUploadedSticker,
+} from "../../src/editor/managers/store_manager";
+
+const app = pretendAppForEachTest();
+
+// Written out: people have stickers saved under it.
+const KEY = "fomeprint.uploadedStickers";
+const CAT = "data:image/png;base64,Y2F0";
+const DOG = "data:image/png;base64,ZG9n";
+
+const uploaded = () =>
+  getCategories().find(({ id }) => id === "uploaded")?.assets;
+
+test("there are none at first", () => {
+  app().load();
+  expect(uploaded()).toEqual([]);
+});
+
+test("they come back after a reload, the newest first", () => {
+  app().load();
+  addUploadedSticker(CAT);
+  addUploadedSticker(DOG);
+  expect(uploaded()).toEqual([DOG, CAT]);
+  app().load();
+  expect(uploaded()).toEqual([DOG, CAT]);
+});
+
+test("the same picture twice is one sticker", () => {
+  app().load();
+  addUploadedSticker(CAT);
+  addUploadedSticker(DOG);
+  addUploadedSticker(CAT);
+  app().load();
+  expect(uploaded()).toEqual([CAT, DOG]);
+});
+
+test("a removed one stays away after a reload", () => {
+  app().load();
+  addUploadedSticker(CAT);
+  addUploadedSticker(DOG);
+  removeUploadedSticker(CAT);
+  app().load();
+  expect(uploaded()).toEqual([DOG]);
+});
+
+test("they are read from where people have them saved", () => {
+  app().storage.setItem(KEY, JSON.stringify([CAT, DOG]));
+  app().load();
+  expect(uploaded()).toEqual([CAT, DOG]);
+});
+
+describe("when the storage is full", () => {
+  const large = `data:image/png;base64,${"A".repeat(1000)}`;
+
+  test("a new one gives a message and can still be used", () => {
+    app().load();
+    app().storage.capacity = 500;
+    addUploadedSticker(large);
+    expect(app().messages).toEqual([
+      "Could not save uploaded stickers to local storage.",
+    ]);
+    expect(uploaded()).toEqual([large]);
+  });
+
+  test("the ones saved before still come back after a reload", () => {
+    app().load();
+    app().storage.capacity = 500;
+    addUploadedSticker(CAT);
+    expect(app().messages).toEqual([]);
+    addUploadedSticker(large);
+    app().load();
+    expect(uploaded()).toEqual([CAT]);
+  });
+});
+
+describe("broken values are ignored", () => {
+  for (const broken of ["", "abc", "[", "null", "{}", `"${CAT}"`]) {
+    test(`instead of a list: ${broken || "nothing"}`, () => {
+      app().storage.setItem(KEY, broken);
+      app().load();
+      expect(uploaded()).toEqual([]);
+    });
+  }
+
+  test("inside the list: the good ones stay", () => {
+    app().storage.setItem(
+      KEY,
+      JSON.stringify([CAT, null, 7, "", "https://example.com/a.png", DOG]),
+    );
+    app().load();
+    expect(uploaded()).toEqual([CAT, DOG]);
+  });
+});
