@@ -201,6 +201,18 @@ export class Fomeprint {
       .setInputFiles("public/assets/symbols/symbol-1.svg");
   }
 
+  /** Chooses a file with the button at the top. */
+  async openFile(
+    name: string,
+    content: string | Buffer,
+    mimeType = "application/octet-stream",
+  ): Promise<void> {
+    const choosing = this.page.waitForEvent("filechooser");
+    await this.button("Open file").click();
+    const buffer = Buffer.from(content);
+    await (await choosing).setFiles({ name, mimeType, buffer });
+  }
+
   /** Drags from one place in the picture to another; both from 0 to 1. */
   async drag(from: Point, to: Point): Promise<void> {
     if (this.isPhone) {

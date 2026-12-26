@@ -20,15 +20,10 @@ async function download(app: Fomeprint): Promise<[Download, Download]> {
 }
 
 async function openScene(app: Fomeprint, scene: Download): Promise<void> {
-  const choosing = app.page.waitForEvent("filechooser");
-  await app.button("Open file").click();
-  await (
-    await choosing
-  ).setFiles({
-    name: scene.suggestedFilename(),
-    mimeType: "application/octet-stream",
-    buffer: await readFile(await scene.path()),
-  });
+  await app.openFile(
+    scene.suggestedFilename(),
+    await readFile(await scene.path()),
+  );
   await expect(app.button("Stickers")).toBeVisible();
 }
 
@@ -68,7 +63,7 @@ test("a saved scene opens again", async ({ app, page }) => {
   await app.sees((picture) => expectLight(picture.light(), DISC));
 });
 
-test("known bug: the file picker lets a saved scene be chosen", async ({
+test("the file picker lets a saved scene be chosen", async ({
   app,
   page,
 }) => {
@@ -76,8 +71,7 @@ test("known bug: the file picker lets a saved scene be chosen", async ({
   const choosing = page.waitForEvent("filechooser");
   await app.button("Open file").click();
   const accepted = await (await choosing).element().getAttribute("accept");
-  // A phone greys out everything that isn't an image.
-  test.fail();
+  // Without a list a phone lets everything be chosen.
   expect(accepted ?? ".red").toContain(".red");
 });
 

@@ -4,17 +4,28 @@ import { executeCommand } from "../../ktu/helpers/commands_manager";
 import { NewStateCommand } from "../commands/new_state_command";
 import { SetFomeprintStageCommand } from "../commands/fomeprint/set_fomeprint_stage_command";
 import { FireErrorMessageCommand } from "../commands/fomeprint/fire_error_message_command";
-import type { SceneState } from "fra.ktu.red-component";
 import { IconOpenFile, IconReset } from "../helpers/icons";
 import { UpdateEditorSceneSizeForAspectRatioCommand } from "../commands/fomeprint/update_editor_scene_size_for_aspect_ratio_command";
 import { CreateStickerVideoLayerCommand } from "../commands/layers/create_sticker_video_layer_command";
 import { RemoveCameraLayerCommand } from "../commands/layers/remove_camera_layer_command";
+import { loadPicture } from "../managers/picture_loader";
+import { tellGuest } from "../helpers/guest_message";
+import { isPictureItself, readSavedScene } from "../helpers/saved_scene";
 import {
   addUploadedSticker,
   uploadedCategoryId,
 } from "../managers/store_manager";
 
+const readAsAddress = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+
 class TopUI extends KTUComponent {
+  private lastOpening = 0;
   private isResetConfirmOpen = false;
   private resetCancelStage: 1 | 2 | 3 | null = null;
   private readonly onRequestResetConfirm = (event: Event) => {
@@ -62,11 +73,14 @@ class TopUI extends KTUComponent {
             {IconReset()}
           </button>
         </div>
+        {/*
+          No `accept`: phones don't know the kind of a saved scene. An iPhone greys it
+          out as soon as a kind that it does know, such as images, is in the list.
+        */}
         <input
           id="top-ui-load-input"
           class="top-ui-load-input hidden"
           type="file"
-          accept="image/*"
           onchange={(event) => this.onLoadFileChange(event)}
         />
         {this.isResetConfirmOpen && (
@@ -123,25 +137,36 @@ class TopUI extends KTUComponent {
       return;
     }
 
-    if (file.type.startsWith("image/")) {
-      this.loadImageAsSticker(file);
-      return;
-    }
-
-    this.loadSceneFile(file);
+    void this.openFile(file);
   }
 
-  private loadImageAsSticker(file: File) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const content = reader.result;
-      if (typeof content !== "string" || !content) {
-        executeCommand(
-          new FireErrorMessageCommand("Could not read selected image file."),
-        );
-        return;
+  /** What is on the screen stays until the file turns out to be a good one. */
+  private async openFile(file: File): Promise<void> {
+    const opening = ++this.lastOpening;
+    tellGuest("");
+    try {
+      const open = file.type.startsWith("image/")
+        ? await this.prepareImage(file)
+        : await this.prepareScene(file);
+      if (opening === this.lastOpening) {
+        open();
       }
+    } catch (error) {
+      console.error("Could not open the file:", error);
+      if (opening === this.lastOpening) {
+        const message =
+          "Could not open this file. Please choose a picture or a saved scene.";
+        tellGuest(message);
+        executeCommand(new FireErrorMessageCommand(message));
+      }
+    }
+  }
 
+  private async prepareImage(file: File): Promise<() => void> {
+    const content = await readAsAddress(file);
+    await loadPicture(content);
+
+    return () => {
       addUploadedSticker(content);
       DataStore.getInstance().setStore(
         "fomeprint.store.selectedCategory",
@@ -151,58 +176,20 @@ class TopUI extends KTUComponent {
       executeCommand(new CreateStickerVideoLayerCommand(content));
       executeCommand(new SetFomeprintStageCommand(2));
     };
-
-    reader.onerror = () => {
-      executeCommand(
-        new FireErrorMessageCommand("Could not read selected image file."),
-      );
-    };
-
-    reader.readAsDataURL(file);
   }
 
-  private loadSceneFile(file: File) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const content = reader.result;
-      if (typeof content !== "string") {
-        executeCommand(
-          new FireErrorMessageCommand("Could not read selected file."),
-        );
-        return;
-      }
+  private async prepareScene(file: File): Promise<() => void> {
+    const scene = readSavedScene(await file.text());
+    // The app's own stickers can be missing: the print screen deals with that.
+    await Promise.all(
+      Object.values(scene.assets).filter(isPictureItself).map(loadPicture),
+    );
 
-      let sceneState: SceneState | null = null;
-      try {
-        sceneState = JSON.parse(content);
-      } catch {
-        executeCommand(
-          new FireErrorMessageCommand("Selected file is not valid JSON."),
-        );
-        return;
-      }
-
-      if (!sceneState) {
-        executeCommand(
-          new FireErrorMessageCommand(
-            "Selected file is not a valid .fomeprint.red scene.",
-          ),
-        );
-        return;
-      }
-
-      executeCommand(new NewStateCommand(sceneState));
+    return () => {
+      executeCommand(new NewStateCommand(scene));
       executeCommand(new SetFomeprintStageCommand(2));
       this.fitCanvasToCurrentPaperAspectRatio();
     };
-
-    reader.onerror = () => {
-      executeCommand(
-        new FireErrorMessageCommand("Could not read selected file."),
-      );
-    };
-
-    reader.readAsText(file);
   }
 
   private fitCanvasToCurrentPaperAspectRatio() {

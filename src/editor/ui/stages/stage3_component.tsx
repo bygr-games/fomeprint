@@ -10,6 +10,7 @@ import { IconBack, IconDownload, IconPrint } from "../../helpers/icons";
 import { SetFomeprintStageCommand } from "../../commands/fomeprint/set_fomeprint_stage_command";
 import { FireErrorMessageCommand } from "../../commands/fomeprint/fire_error_message_command";
 import { DeleteLayerCommand } from "../../commands/layers/delete_layer_command";
+import { tellGuest } from "../../helpers/guest_message";
 import { isSticker } from "../../helpers/sticker_helper";
 import {
   drawNow,
@@ -25,11 +26,16 @@ class Stage3 extends KTUComponent {
   constructor(props: { binding?: string }) {
     const baseBinding = props.binding ?? "fomeprint.stage";
     super({
-      binding: `${baseBinding},fomeprint.paperSize,fomeprint.paperAspectRatio`,
+      binding: `${baseBinding},fomeprint.paperSize,fomeprint.paperAspectRatio,fomeprint.printMessage`,
     });
     this.printerStatus = this.printer.getStatus();
     this.printer.subscribe((status) => {
+      const { connection, print } = this.printerStatus;
+      const isNews = status.connection !== connection || status.print !== print;
       this.printerStatus = status;
+      if (isNews && this.currentStage() === 3) {
+        tellGuest(""); // it would hide the news
+      }
       this.reRender();
     });
   }
@@ -123,6 +129,11 @@ class Stage3 extends KTUComponent {
   }
 
   private statusText(): string {
+    const message = this.bindingData["fomeprint.printMessage"];
+    if (message) {
+      return message;
+    }
+
     const name = this.printerStatus.deviceName;
     if (this.printerStatus.connection === "connected" && name) {
       if (this.printerStatus.print === "printing") {
@@ -139,6 +150,9 @@ class Stage3 extends KTUComponent {
   }
 
   private getStatusKind(): "ok" | "warn" | "busy" {
+    if (this.bindingData["fomeprint.printMessage"]) {
+      return "warn";
+    }
     if (this.printerStatus.print === "printing") {
       return "busy";
     }
@@ -183,6 +197,7 @@ class Stage3 extends KTUComponent {
   }
 
   private async handleConnectButton(): Promise<void> {
+    tellGuest("");
     try {
       // Connecting goes first: browsers only allow it right after a press.
       const findingProblem = this.findProblemWithPictures();
@@ -281,6 +296,7 @@ class Stage3 extends KTUComponent {
     if (this.isDownloadWaiting) {
       return;
     }
+    tellGuest("");
     if (getLayersWithoutPicture().length > 0) {
       this.isDownloadWaiting = true;
       this.say("Loading the picture...");
