@@ -1,3 +1,11 @@
+import { canvasToPicture } from "./canvas_to_picture";
+import {
+  dotsToPrintJob,
+  getPrinterWidthBytes,
+  type PrinterCommand,
+} from "./dots_to_bytes";
+import { fitToPrinterWidth, pictureToDots } from "./picture_to_dots";
+
 type ConnectionState = "disconnected" | "connecting" | "connected";
 
 type PrintState = "idle" | "printing";
@@ -23,36 +31,8 @@ const BLE_SERVICE_UUIDS: Array<number | string> = [
 const WRITE_CHARACTERISTIC_UUID = 0xff02;
 const NOTIFY_CHARACTERISTIC_UUID = 0xff03;
 
-const CMD = {
-  INIT: new Uint8Array([0x1b, 0x40]),
-  FEED: (dots: number) => new Uint8Array([0x1b, 0x4a, dots & 0xff]),
-  DENSITY: (level: number) => new Uint8Array([0x1d, 0x7c, level & 0xff]),
-  HEAT_SETTINGS: (maxDots: number, heatTime: number, heatInterval: number) =>
-    new Uint8Array([
-      0x1b,
-      0x37,
-      maxDots & 0xff,
-      heatTime & 0xff,
-      heatInterval & 0xff,
-    ]),
-  RASTER_HEADER: (widthBytes: number, heightLines: number) =>
-    new Uint8Array([
-      0x1d,
-      0x76,
-      0x30,
-      0x00,
-      widthBytes & 0xff,
-      (widthBytes >> 8) & 0xff,
-      heightLines & 0xff,
-      (heightLines >> 8) & 0xff,
-    ]),
-};
-
 const CHUNK_SIZE = 128;
 const CHUNK_DELAY_MS = 20;
-
-const DEFAULT_PRINTER_WIDTH_BYTES = 48;
-const WIDE_PRINTER_WIDTH_BYTES = 72;
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -60,86 +40,22 @@ function delay(ms: number): Promise<void> {
   });
 }
 
-function densityToHeatTime(density: number): number {
-  const clamped = Math.max(1, Math.min(8, Math.round(density)));
-  return 50 + Math.round(((clamped - 1) / 7) * 90);
-}
+/** What the printer needs from the browser; tests pass their own. */
+type PrinterSurroundings = {
+  wait: (ms: number) => Promise<void>;
+  canvasToPicture: typeof canvasToPicture;
+};
 
-function looksWidePrinter(deviceName: string): boolean {
-  const upper = deviceName.toUpperCase();
-  return upper.includes("M2") || upper.includes("M26") || upper.includes("M22");
-}
-
-function getPrinterWidthBytes(deviceName: string): number {
-  if (looksWidePrinter(deviceName)) {
-    return WIDE_PRINTER_WIDTH_BYTES;
-  }
-  return DEFAULT_PRINTER_WIDTH_BYTES;
-}
-
-function convertCanvasToRaster(
-  sourceCanvas: HTMLCanvasElement,
-  widthBytes: number,
-): { data: Uint8Array; widthBytes: number; heightLines: number } {
-  const targetWidthPx = widthBytes * 8;
-  const scale = targetWidthPx / sourceCanvas.width;
-  const targetHeightPx = Math.max(1, Math.round(sourceCanvas.height * scale));
-
-  const rasterCanvas = document.createElement("canvas");
-  rasterCanvas.width = targetWidthPx;
-  rasterCanvas.height = targetHeightPx;
-
-  const ctx = rasterCanvas.getContext("2d");
-  if (!ctx) {
-    throw new Error("Could not prepare print canvas.");
-  }
-
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, rasterCanvas.width, rasterCanvas.height);
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(sourceCanvas, 0, 0, targetWidthPx, targetHeightPx);
-
-  const imageData = ctx.getImageData(0, 0, targetWidthPx, targetHeightPx);
-  const src = imageData.data;
-  const data = new Uint8Array(widthBytes * targetHeightPx);
-  const threshold = 150;
-
-  for (let y = 0; y < targetHeightPx; y++) {
-    for (let x = 0; x < targetWidthPx; x++) {
-      const px = (y * targetWidthPx + x) * 4;
-      const alpha = src[px + 3] / 255;
-      const r = src[px];
-      const g = src[px + 1];
-      const b = src[px + 2];
-
-      // Blend toward white for transparent pixels before thresholding.
-      const blended =
-        (r * 0.299 + g * 0.587 + b * 0.114) * alpha + 255 * (1 - alpha);
-      const isBlack = blended < threshold;
-
-      if (isBlack) {
-        const byteIndex = y * widthBytes + (x >> 3);
-        const bitIndex = 7 - (x & 7);
-        data[byteIndex] |= 1 << bitIndex;
-      }
-    }
-  }
-
-  return {
-    data,
-    widthBytes,
-    heightLines: targetHeightPx,
-  };
-}
-
-class PhomemoBluetoothPrinter {
+export class PhomemoBluetoothPrinter {
   private device: any = null;
   private server: any = null;
   private service: any = null;
   private writeCharacteristic: any = null;
   private notifyCharacteristic: any = null;
   private useWriteWithResponse = false;
+
+  private readonly wait: PrinterSurroundings["wait"];
+  private readonly canvasToPicture: PrinterSurroundings["canvasToPicture"];
 
   private readonly listeners = new Set<StatusListener>();
 
@@ -163,6 +79,11 @@ class PhomemoBluetoothPrinter {
       progress: 0,
     });
   };
+
+  constructor(surroundings: Partial<PrinterSurroundings> = {}) {
+    this.wait = surroundings.wait ?? delay;
+    this.canvasToPicture = surroundings.canvasToPicture ?? canvasToPicture;
+  }
 
   subscribe(listener: StatusListener): () => void {
     this.listeners.add(listener);
@@ -253,7 +174,7 @@ class PhomemoBluetoothPrinter {
     }
 
     this.server = await this.device.gatt.connect();
-    await delay(100);
+    await this.wait(100);
 
     let resolvedService: any = null;
     let lastServiceError: unknown = null;
@@ -333,7 +254,9 @@ class PhomemoBluetoothPrinter {
 
     const deviceName = this.device?.name ?? "";
     const widthBytes = getPrinterWidthBytes(deviceName);
-    const raster = convertCanvasToRaster(canvas, widthBytes);
+    const size = fitToPrinterWidth(canvas.width, canvas.height, widthBytes);
+    const picture = this.canvasToPicture(canvas, size.width, size.height);
+    const job = dotsToPrintJob(pictureToDots(picture));
 
     this.setStatus({
       print: "printing",
@@ -341,43 +264,10 @@ class PhomemoBluetoothPrinter {
       progress: 0,
     });
 
-    const density = 6;
-    const feed = 32;
-
     try {
-      await this.send(CMD.INIT);
-      await delay(100);
-
-      const heatTime = densityToHeatTime(density);
-      await this.send(CMD.HEAT_SETTINGS(7, heatTime, 2));
-      await delay(30);
-      await this.send(CMD.DENSITY(density));
-      await delay(50);
-
-      await this.send(CMD.RASTER_HEADER(raster.widthBytes, raster.heightLines));
-      await delay(30);
-
-      for (let offset = 0; offset < raster.data.length; offset += CHUNK_SIZE) {
-        const chunk = raster.data.slice(
-          offset,
-          Math.min(offset + CHUNK_SIZE, raster.data.length),
-        );
-        await this.send(chunk);
-        await delay(CHUNK_DELAY_MS);
-
-        const progress = Math.round(
-          ((offset + chunk.length) / raster.data.length) * 100,
-        );
-        this.setStatus({
-          print: "printing",
-          message: `Printing... ${progress}%`,
-          progress,
-        });
-      }
-
-      await delay(300);
-      await this.send(CMD.FEED(feed));
-      await delay(500);
+      await this.sendCommands(job.before);
+      await this.sendDots(job.dots);
+      await this.sendCommands(job.after);
 
       this.setStatus({
         print: "idle",
@@ -392,6 +282,31 @@ class PhomemoBluetoothPrinter {
       });
       throw error;
     }
+  }
+
+  private async sendCommands(commands: PrinterCommand[]): Promise<void> {
+    for (const { bytes, waitMs } of commands) {
+      await this.send(bytes);
+      await this.wait(waitMs);
+    }
+  }
+
+  private async sendDots({ bytes, waitMs }: PrinterCommand): Promise<void> {
+    for (let offset = 0; offset < bytes.length; offset += CHUNK_SIZE) {
+      const chunk = bytes.slice(offset, offset + CHUNK_SIZE);
+      await this.send(chunk);
+      await this.wait(CHUNK_DELAY_MS);
+
+      const progress = Math.round(
+        ((offset + chunk.length) / bytes.length) * 100,
+      );
+      this.setStatus({
+        print: "printing",
+        message: `Printing... ${progress}%`,
+        progress,
+      });
+    }
+    await this.wait(waitMs);
   }
 
   private async send(data: Uint8Array): Promise<void> {

@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "test": "tsc -p tests && bun test ./tests/unit",
     "preview": "vite preview",
     "fill:svg-gaps-white": "bun scripts/fill-svg-enclosed-gaps-white.mjs"
   },
