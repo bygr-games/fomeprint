@@ -97,6 +97,8 @@ export class Fomeprint {
     await this.addPretendDevices();
     await this.page.goto("./");
     await this.usesCamera(startsWith);
+    // Playwright scrolls the page if it has to try again to press a button that is off.
+    await expect(this.button("Take photo")).toBeEnabled();
   }
 
   async addPretendDevices(): Promise<void> {

@@ -123,7 +123,6 @@ test("a sticker that can't be loaded is removed, with a message", async ({
 test("take photo, pressed quickly: one photo", async ({ app, page }) => {
   await slowDownPhotos(page);
   await app.open();
-  await expect(app.button("Take photo")).toBeEnabled();
   await app.button("Take photo").evaluate((button: HTMLElement) => {
     for (let i = 0; i < 5; i++) button.click();
   });
