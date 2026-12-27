@@ -28,18 +28,20 @@ export function readSavedNumber(
   return parsed >= min && parsed <= max ? parsed : null;
 }
 
-/** Puts the message in the log, and returns false, when the storage is full. */
+/** Returns false when the storage is full, and puts the message, if any, in the log. */
 export function save(
   key: string,
   value: string,
-  messageWhenFull: string,
+  messageWhenFull?: string,
 ): boolean {
   try {
     window.localStorage.setItem(key, value);
   } catch (error) {
     console.error(`[saved data] failed to save ${key}`, error);
     if (isStorageFull(error)) {
-      executeCommand(new FireErrorMessageCommand(messageWhenFull));
+      if (messageWhenFull) {
+        executeCommand(new FireErrorMessageCommand(messageWhenFull));
+      }
       return false;
     }
   }

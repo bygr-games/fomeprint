@@ -102,6 +102,73 @@ describe("when the storage is full", () => {
     app().load();
     expect(uploaded()).toEqual([CAT]);
   });
+
+  test("a small one is saved after one that didn't fit", () => {
+    app().load();
+    app().storage.capacity = 500;
+    addUploadedSticker(large);
+    addUploadedSticker(CAT);
+    addUploadedSticker(DOG);
+    // Said once, and only about the one that didn't fit.
+    expect(app().messages).toHaveLength(1);
+    expect(guestMessage()).toBe("");
+    expect(uploaded()).toEqual([DOG, CAT, large]);
+    app().load();
+    expect(uploaded()).toEqual([DOG, CAT]);
+  });
+
+  test("a saved one stays away once removed, whatever didn't fit", () => {
+    app().load();
+    app().storage.capacity = 500;
+    addUploadedSticker(CAT);
+    addUploadedSticker(DOG);
+    addUploadedSticker(large);
+    removeUploadedSticker(CAT);
+    expect(app().messages).toHaveLength(1);
+    expect(guestMessage()).not.toBe("");
+    app().load();
+    expect(uploaded()).toEqual([DOG]);
+  });
+
+  test("one that never fitted stays away once removed", () => {
+    app().load();
+    app().storage.capacity = 500;
+    addUploadedSticker(large);
+    addUploadedSticker(CAT);
+    removeUploadedSticker(large);
+    app().storage.capacity = Infinity;
+    addUploadedSticker(DOG);
+    app().load();
+    expect(uploaded()).toEqual([DOG, CAT]);
+  });
+
+  test("removing one makes room for one that didn't fit", () => {
+    const [first, second, third] = ["B", "C", "D"].map(
+      (letter) => `data:image/png;base64,${letter.repeat(400)}`,
+    );
+    app().load();
+    app().storage.capacity = 1000;
+    addUploadedSticker(first);
+    addUploadedSticker(second);
+    addUploadedSticker(third);
+    expect(guestMessage()).not.toBe("");
+    removeUploadedSticker(first);
+    expect(guestMessage()).toBe("");
+    app().load();
+    expect(uploaded()).toEqual([third, second]);
+  });
+
+  test("the message goes away with its sticker, also when another didn't fit", () => {
+    const larger = `${large}AAAA`;
+    app().load();
+    app().storage.capacity = 500;
+    addUploadedSticker(large);
+    addUploadedSticker(larger);
+    expect(app().messages).toHaveLength(2);
+    removeUploadedSticker(larger);
+    expect(guestMessage()).toBe("");
+    expect(uploaded()).toEqual([large]);
+  });
 });
 
 describe("broken values are ignored", () => {

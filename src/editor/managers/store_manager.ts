@@ -1,5 +1,7 @@
 import { DataStore } from "fra.ktu.red-component";
+import { FireErrorMessageCommand } from "../commands/fomeprint/fire_error_message_command";
 import { readSaved, save } from "../helpers/saved_data";
+import { executeCommand } from "../../ktu/helpers/commands_manager";
 
 export const uploadedCategoryId = "uploaded";
 export const uploadedCategoryLabel = "Uploaded";
@@ -167,25 +169,28 @@ const loadManifest = () => {
   }
 };
 
-const loadUploadedStickersFromStorage = () => {
-  let uploadedAssets: string[] = [];
+const readUploadedStickers = (): string[] => {
   try {
     const raw = readSaved(uploadedStickersStorageKey);
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
       if (Array.isArray(parsed)) {
-        uploadedAssets = parsed.filter(
+        return parsed.filter(
           (asset): asset is string =>
             typeof asset === "string" && asset.startsWith("data:image/"),
         );
       }
     }
   } catch {
-    uploadedAssets = [];
+    // Not a list: there are none.
   }
+  return [];
+};
+
+const loadUploadedStickersFromStorage = () => {
   DataStore.getInstance().setStore(
     "fomeprint.store.uploadedAssets",
-    uploadedAssets,
+    readUploadedStickers(),
   );
 };
 
@@ -226,13 +231,33 @@ export const getSelectedCategory = (): StickerCategory | null => {
   );
 };
 
-/** Returns false when the storage is full. */
-const saveUploadedStickersToStorage = (uploadedAssets: string[]): boolean =>
-  save(
-    uploadedStickersStorageKey,
-    JSON.stringify(uploadedAssets),
-    "Could not save uploaded stickers to local storage.",
-  );
+/**
+ * Saves each sticker that fits, and returns the ones that don't. Those saved before
+ * go first, so that a new one never takes their place.
+ */
+const saveUploadedStickersToStorage = (uploadedAssets: string[]): string[] => {
+  const savedBefore = new Set(readUploadedStickers());
+  const saved = new Set(uploadedAssets.filter((a) => savedBefore.has(a)));
+  const saveThese = () =>
+    save(
+      uploadedStickersStorageKey,
+      JSON.stringify(uploadedAssets.filter((a) => saved.has(a))),
+    );
+
+  // First without the removed ones: that makes room.
+  saveThese();
+  return uploadedAssets.filter((asset) => {
+    if (saved.has(asset)) {
+      return false;
+    }
+    saved.add(asset);
+    if (saveThese()) {
+      return false;
+    }
+    saved.delete(asset);
+    return true;
+  });
+};
 
 /** Shown on the screen where stickers are added; empty for none. */
 export const setStickerMessage = (message: string) =>
@@ -246,11 +271,18 @@ export const addUploadedSticker = (assetPath: string) => {
       .filter((a: string) => a !== assetPath),
   ];
   DataStore.getInstance().setStore("fomeprint.store.uploadedAssets", deduped);
-  setStickerMessage(
-    saveUploadedStickersToStorage(deduped)
-      ? ""
-      : "This sticker can't be saved for next time: the storage is full.",
-  );
+  if (saveUploadedStickersToStorage(deduped).includes(assetPath)) {
+    executeCommand(
+      new FireErrorMessageCommand(
+        "Could not save uploaded stickers to local storage.",
+      ),
+    );
+    setStickerMessage(
+      "This sticker can't be saved for next time: the storage is full.",
+    );
+  } else {
+    setStickerMessage("");
+  }
 };
 
 export const removeUploadedSticker = (assetPath: string) => {
@@ -272,7 +304,8 @@ export const removeUploadedSticker = (assetPath: string) => {
     "fomeprint.store.uploadedAssets",
     nextAssets,
   );
-  if (saveUploadedStickersToStorage(nextAssets)) {
+  // The message is about the newest one: it stays while that one still doesn't fit.
+  if (!saveUploadedStickersToStorage(nextAssets).includes(uploadedAssets[0])) {
     setStickerMessage("");
   }
 };
