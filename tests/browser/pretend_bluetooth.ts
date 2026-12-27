@@ -10,6 +10,8 @@ const bluetooth = {
   lists: [] as unknown[],
   /** The guest closes the list without choosing. */
   isListClosed: false,
+  /** What Chrome says then. It uses the same kind of error if there can't be a list. */
+  whyClosed: "User cancelled the requestDevice() chooser.",
 };
 
 declare global {
@@ -25,7 +27,7 @@ Object.defineProperty(navigator, "bluetooth", {
       bluetooth.lists.push(options);
       if (bluetooth.isListClosed) {
         throw new DOMException(
-          "User cancelled the requestDevice() chooser.",
+          bluetooth.whyClosed,
           "NotFoundError",
         );
       }

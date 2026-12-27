@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { PAPER_SIZES } from "../../src/editor/helpers/paper_helper";
 import { layOutPaper } from "../../src/editor/printing/paper_layout";
 import { BLACK, plain } from "./known_pictures";
-import { connectToPretendPrinter } from "./print_on_pretend_printer";
+import { choosePretendPrinter } from "./print_on_pretend_printer";
 
 const DOTS_PER_MM = 8;
 const RASTER_HEADER = "1d763000";
@@ -34,7 +34,7 @@ function findBlack(bytes: number[]) {
 
 async function printBlackOn(value: string, printerName: string) {
   const paper = PAPER_SIZES.find((paper) => paper.value === value)!;
-  const { printer, print, pretend } = await connectToPretendPrinter({
+  const { printer, print, pretend } = await choosePretendPrinter({
     name: printerName,
   });
   const layout = layOutPaper(paper, printer.getWidthDots());

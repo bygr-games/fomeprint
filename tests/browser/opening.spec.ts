@@ -76,7 +76,7 @@ test("a file that can't be opened: a message on every screen, and nothing else c
   await seesPhotoAndSunglasses(app);
 
   await app.button("Next").click();
-  await expect(app.status).toHaveText("Disconnected");
+  await expect(app.status).toHaveText(app.nothingToSay);
   await app.openFile("notes.txt", "Buy milk", "text/plain");
   await seesProblem(app);
   await app.keepScreenshot("not-opened-3");
@@ -85,7 +85,7 @@ test("a file that can't be opened: a message on every screen, and nothing else c
 
   await app.button("Back").click();
   await app.button("Next").click();
-  await expect(app.status).toHaveText("Disconnected");
+  await expect(app.status).toHaveText(app.nothingToSay);
 });
 
 test("damaged and strange files give the message", async ({ app }) => {
@@ -113,7 +113,7 @@ test("damaged and strange files give the message", async ({ app }) => {
       // The message goes away, so that the next one is a new one.
       await app.button("Back").click();
       await app.button("Next").click();
-      await expect(app.status).toHaveText("Disconnected");
+      await expect(app.status).toHaveText(app.nothingToSay);
     });
   }
 
@@ -146,7 +146,7 @@ test("a scene can't load anything from elsewhere", async ({ app, page }) => {
       await seesProblem(app);
       await app.button("Back").click();
       await app.button("Next").click();
-      await expect(app.status).toHaveText("Disconnected");
+      await expect(app.status).toHaveText(app.nothingToSay);
     });
   }
   expect(requests).toEqual([]);

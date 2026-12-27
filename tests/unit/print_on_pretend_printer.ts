@@ -1,66 +1,99 @@
-import {
-  PhomemoBluetoothPrinter,
-  type PhomemoPrinterStatus,
-} from "../../src/editor/printing/phomemo_bluetooth_printer";
+import { PhomemoBluetoothPrinter } from "../../src/editor/printing/phomemo_bluetooth_printer";
 import type { Picture } from "../../src/editor/printing/picture_to_dots";
+import type { PrinterStatus } from "../../src/editor/printing/printer_status";
 import {
   PretendPrinter,
   type PretendPrinterOptions,
 } from "../pretend_printer";
 
-/** The real printer class, connected to a pretend printer. Waiting takes no time. */
-export async function connectToPretendPrinter(options?: PretendPrinterOptions) {
+/** Time that only passes when a test says so. */
+class PretendClock {
+  private now = 0;
+  private readonly timers = new Set<{ at: number; run: () => void }>();
+
+  readonly later = (ms: number, run: () => void) => {
+    const timer = { at: this.now + ms, run };
+    this.timers.add(timer);
+    return () => void this.timers.delete(timer);
+  };
+
+  get isEmpty(): boolean {
+    return this.timers.size === 0;
+  }
+
+  async pass(ms: number): Promise<void> {
+    const end = this.now + ms;
+    while (true) {
+      await settle();
+      const [next] = [...this.timers].sort((a, b) => a.at - b.at);
+      if (!next || next.at > end) break;
+      this.now = next.at;
+      this.timers.delete(next);
+      next.run();
+    }
+    this.now = end;
+  }
+}
+
+/** Lets everything happen that doesn't wait for the clock. */
+export async function settle(): Promise<void> {
+  for (let turn = 0; turn < 10; turn++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+/** The real printer class; the guest chose a pretend printer. Pauses take no time. */
+export async function choosePretendPrinter(options?: PretendPrinterOptions) {
   const pretend = new PretendPrinter(options);
-  /** Every write and every pause, in order. */
+  /** Every write and every pause of a print, in order. */
   const transcript: string[] = [];
   pretend.onWrite = ({ bytes, withResponse }) =>
     transcript.push(
       `${withResponse ? "write with response" : "write"} ${bytes.toHex()}`,
     );
 
+  const clock = new PretendClock();
   const printer = new PhomemoBluetoothPrinter({
     wait: async (ms) => {
-      transcript.push(`wait ${ms}`);
+      if (transcript.length > 0) transcript.push(`wait ${ms}`);
     },
+    later: clock.later,
   });
 
-  const statuses: PhomemoPrinterStatus[] = [];
+  const statuses: PrinterStatus[] = [];
   printer.subscribe((status) => statuses.push(status));
 
-  const connect = () => withBluetooth(pretend, () => printer.connect());
-  await connect();
-  transcript.length = 0;
+  const choose = (
+    bluetooth: { requestDevice: unknown } = pretend.bluetooth,
+    showAll = false,
+  ) => withBluetooth(bluetooth, () => printer.choose({ showAll }));
+  await choose();
 
   return {
     printer,
     pretend,
+    clock,
     transcript,
     statuses,
-    connect,
+    choose,
     print: (picture: Picture, whiteRowsAbove = 0) =>
       printer.printPicture(picture, whiteRowsAbove),
   };
 }
 
-async function withBluetooth(
-  pretend: PretendPrinter,
-  run: () => Promise<void>,
-): Promise<void> {
-  const before = {
-    window: Object.getOwnPropertyDescriptor(globalThis, "window"),
-    navigator: Object.getOwnPropertyDescriptor(globalThis, "navigator"),
-  };
-  const set = (name: string, value: unknown) =>
-    Object.defineProperty(globalThis, name, { value, configurable: true });
-
-  set("window", { isSecureContext: true });
-  set("navigator", { bluetooth: pretend.bluetooth });
+async function withBluetooth<T>(
+  bluetooth: unknown,
+  run: () => Promise<T>,
+): Promise<T> {
+  const before = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", {
+    value: { bluetooth },
+    configurable: true,
+  });
   try {
-    await run();
+    return await run();
   } finally {
-    for (const [name, descriptor] of Object.entries(before)) {
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else Reflect.deleteProperty(globalThis, name);
-    }
+    if (before) Object.defineProperty(globalThis, "navigator", before);
+    else Reflect.deleteProperty(globalThis, "navigator");
   }
 }

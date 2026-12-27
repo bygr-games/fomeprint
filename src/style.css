@@ -12,8 +12,8 @@
       (100vw - (var(--ui-bar-padding) * 2) - (var(--stage-actions-gap) * 2)) / 3
     )
   );
-  /* Room for two lines of 18px. */
-  --stage3-messages-height: 45px;
+  /* Room for three lines of 18px. */
+  --stage3-messages-height: 68px;
 
   --first-color-dark: color-mix(in srgb, var(--first-color) 80%, black 20%);
   --second-color-dark: color-mix(in srgb, var(--second-color) 80%, black 20%);
@@ -216,6 +216,40 @@ textarea {
 
 .bottom-ui .stage-actions > .ui-square-action-button:last-child {
   margin-left: auto;
+}
+
+/* Room for a fourth button, also while it isn't there: then nothing jumps. */
+.bottom-ui .stage3-actions {
+  --stage-row-width: calc(100vw - (var(--ui-bar-padding) * 2));
+  --print-button-size: min(
+    var(--stage-square-button-size),
+    calc((var(--stage-row-width) - (var(--stage-actions-gap) * 3)) / 4)
+  );
+}
+
+.bottom-ui .stage3-actions .ui-square-action-button {
+  flex-basis: var(--print-button-size);
+  width: var(--print-button-size);
+  height: var(--print-button-size);
+}
+
+.bottom-ui .stage3-extra-button {
+  flex: 0 1 auto;
+  min-width: var(--print-button-size);
+  margin-left: auto;
+  padding: 0 0.25rem;
+  border: none;
+  border-radius: 0;
+  background-color: var(--third-color);
+  color: #000;
+  font: inherit;
+  font-size: min(16px, 3.8vw);
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.bottom-ui .stage-actions > .stage3-extra-button + .ui-square-action-button {
+  margin-left: 0;
 }
 
 .bottom-ui .stage3-messages {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { BLACK, WHITE, noise, picture, plain } from "./known_pictures";
-import { connectToPretendPrinter } from "./print_on_pretend_printer";
+import { BLACK, WHITE, picture, plain } from "./known_pictures";
+import { choosePretendPrinter } from "./print_on_pretend_printer";
 import { WHOLE_PRINT_CASES } from "./whole_print_cases";
 
 const RASTER_HEADER = [0x1d, 0x76, 0x30, 0x00];
@@ -11,7 +11,7 @@ const startsWith = (bytes: Uint8Array, start: number[]) =>
 describe("a whole print", () => {
   test("sends exactly these bytes, with these pauses", async () => {
     // Two lines: the left half black, then the right half black.
-    const { print, transcript } = await connectToPretendPrinter();
+    const { print, transcript } = await choosePretendPrinter();
     await print(
       picture(384, 2, (x, y) => (x < 192 === (y === 0) ? BLACK : WHITE)),
     );
@@ -34,7 +34,7 @@ describe("a whole print", () => {
 
   for (const { name, picture, printer, sha256 } of WHOLE_PRINT_CASES) {
     test(`is the same as before: ${name}`, async () => {
-      const { print, transcript } = await connectToPretendPrinter(printer);
+      const { print, transcript } = await choosePretendPrinter(printer);
       await print(picture);
       const hash = await crypto.subtle.digest(
         "SHA-256",
@@ -44,73 +44,31 @@ describe("a whole print", () => {
     });
   }
 
-  test("counts up to 100% and says it is complete", async () => {
-    const { print, statuses, printer } = await connectToPretendPrinter();
+  test("counts up to 100% and says it is printed", async () => {
+    const { print, statuses, printer } = await choosePretendPrinter();
     statuses.length = 0;
     await print(plain(384, 8, BLACK)); // three writes of 128 bytes
-    expect(statuses.map(({ progress }) => progress)).toEqual([
-      0, 33, 67, 100, 100,
+    expect(statuses.map(({ step, progress }) => `${step} ${progress}`)).toEqual([
+      "connecting 0",
+      "printing 0",
+      "printing 33",
+      "printing 67",
+      "printing 100",
+      "finishing 100",
+      "idle 100",
     ]);
     expect(printer.getStatus()).toEqual({
-      connection: "connected",
-      print: "idle",
-      deviceName: "M110",
-      message: "Print complete.",
+      step: "idle",
       progress: 100,
+      outcome: "printed",
+      printerName: "M110",
     });
-  });
-});
-
-describe("a connection lost halfway", () => {
-  for (const when of ["between", "during"] as const) {
-    test(`${when} writes: the print stops with an error, and can be done again`, async () => {
-      const { print, printer, pretend, transcript, connect } =
-        await connectToPretendPrinter({
-          loseConnection: { afterWrites: 10, when },
-        });
-      const canvas = noise(384, 384);
-
-      const error = await print(canvas).then(
-        () => null,
-        (reason: unknown) => reason,
-      );
-      expect(error instanceof Error).toBe(true);
-      expect(pretend.writes.length).toBe(10);
-
-      const status = printer.getStatus();
-      expect(status.connection).toBe("disconnected");
-      expect(status.print).toBe("idle");
-      expect(status.message).toBe((error as Error).message);
-      expect(printer.isConnected()).toBe(false);
-
-      pretend.loseConnection = null;
-      pretend.writes.length = 0;
-      await connect();
-      transcript.length = 0;
-      await print(canvas);
-      expect(printer.getStatus().message).toBe("Print complete.");
-      // 4 commands, 48 x 384 bytes in writes of 128, and the footer.
-      expect(pretend.writes.length).toBe(4 + 144 + 1);
-      expect(pretend.writes.some(({ withResponse }) => withResponse)).toBe(
-        false,
-      );
-    });
-  }
-
-  test("printing without a connection is refused", async () => {
-    const { print, pretend } = await connectToPretendPrinter();
-    pretend.dropConnection();
-    const error = await print(plain(8, 8, BLACK)).catch((e: Error) => e);
-    expect((error as Error).message).toBe(
-      "Please connect to a Phomemo printer first.",
-    );
-    expect(pretend.writes.length).toBe(0);
   });
 });
 
 describe("the M110 gets its own commands", () => {
   async function printOnM110() {
-    const { print, pretend } = await connectToPretendPrinter({ name: "M110" });
+    const { print, pretend } = await choosePretendPrinter({ name: "M110" });
     await print(plain(384, 8, BLACK));
     const writes = pretend.writes.map(({ bytes }) => bytes);
     const header = writes.findIndex((bytes) => startsWith(bytes, RASTER_HEADER));

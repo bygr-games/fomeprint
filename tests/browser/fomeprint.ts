@@ -75,6 +75,11 @@ export class Fomeprint {
     this.paper = page.getByLabel("Paper Size");
   }
 
+  /** What the print screen says when there is no news. */
+  get nothingToSay(): string {
+    return this.isSafari ? "Printing doesn't work here." : "Ready to print.";
+  }
+
   button(name: string) {
     return this.page.getByRole("button", { name, exact: true });
   }

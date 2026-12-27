@@ -50,7 +50,7 @@ test("a download waits for a sticker, and is made once", async ({
   expectLight(picture.light({ ...LOW_LEFT, left: 0.65, top: 0, right: 1 }), {
     x: DISC.x,
   });
-  await expect(app.status).toHaveText("Disconnected");
+  await expect(app.status).toHaveText(app.nothingToSay);
   expect(downloads.all).toHaveLength(2);
 });
 

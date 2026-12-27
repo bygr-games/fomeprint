@@ -42,7 +42,8 @@ async function isPrinted(app: Fomeprint): Promise<void> {
       { timeout: 60_000 },
     )
     .toEqual(M110_FOOTER);
-  await expect(app.status).not.toContainText("Printing");
+  await expect(app.status).toHaveText("Printed. Take your sticker!");
+  expect(await isConnected(app.page)).toBe(false);
 }
 
 /** Prints once more, after something went wrong, and gets the whole picture. */
@@ -51,6 +52,8 @@ async function printsAgain(app: Fomeprint): Promise<void> {
     const bluetooth = window.pretendBluetooth;
     bluetooth.isListClosed = false;
     bluetooth.printer.isBusy = false;
+    bluetooth.printer.isOutOfPaper = false;
+    bluetooth.printer.printMs = 0;
     bluetooth.printer.loseConnection = null;
     bluetooth.printer.writes.length = 0;
   });
@@ -226,98 +229,326 @@ test("a sticker that can't be loaded: nothing is printed, and the printer is let
   await printsAgain(app);
 });
 
-test("the guest closes the list of printers", async ({ app, page }) => {
+/** What the pretend printer saw of the phone. */
+const countLists = (page: Page): Promise<number> =>
+  page.evaluate(() => window.pretendBluetooth.lists.length);
+const countTries = (page: Page): Promise<number> =>
+  page.evaluate(() => window.pretendBluetooth.printer.tries);
+const countStickers = (page: Page): Promise<number> =>
+  page.evaluate(() => window.pretendBluetooth.printer.stickers);
+
+const change = (
+  page: Page,
+  changes: { isBusy?: boolean | "silent"; printMs?: number; isOutOfPaper?: boolean },
+) =>
+  page.evaluate(
+    (changes) => void Object.assign(window.pretendBluetooth.printer, changes),
+    changes,
+  );
+
+/** Pretends that the page is hidden, or shown again. */
+const hide = (page: Page, hidden: boolean) =>
+  page.evaluate((hidden) => {
+    Object.defineProperty(document, "hidden", { value: hidden, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+
+test("closing the list of printers doesn't open another, and is no error", async ({
+  app,
+  page,
+}) => {
   await openWithPhoto(app);
   await page.evaluate(() => (window.pretendBluetooth.isListClosed = true));
   await app.button("Print").click();
-  await expect(app.status).toHaveText("Connection Error");
-  await printsAgain(app);
+  await expect(app.status).toContainText("No printer chosen.");
+  await expect(page.locator(".stage3-status-warn")).toHaveCount(0);
+  expect(await countLists(page)).toBe(1);
+  await app.keepScreenshot("message-list-closed");
+
+  // The full list, only because the guest asks for it.
+  await page.evaluate(() => (window.pretendBluetooth.isListClosed = false));
+  await app.button("Show all").click();
+  await isPrinted(app);
+  const lists = await page.evaluate(() => window.pretendBluetooth.lists);
+  expect(lists).toHaveLength(2);
+  expect(lists[1]).toMatchObject({ acceptAllDevices: true });
 });
 
-test("the printer is busy with another phone", async ({ app, page }) => {
+test("the list opens once; another printer can be chosen", async ({
+  app,
+  page,
+}) => {
   await openWithPhoto(app);
-  await page.evaluate(() => (window.pretendBluetooth.printer.isBusy = true));
   await app.button("Print").click();
-  await expect(app.status).toHaveText("Connection Error");
-  await app.keepScreenshot("connection-error");
+  await isPrinted(app);
+  await app.keepScreenshot("message-printed");
   await printsAgain(app);
+  expect(await countLists(page)).toBe(1);
+
+  await app.button("Other printer").click();
+  await expect.poll(() => countStickers(page), { timeout: 60_000 }).toBe(3);
+  expect(await countLists(page)).toBe(2);
 });
 
-async function loseConnection(
-  app: Fomeprint,
-  when: "between" | "during",
-): Promise<string> {
+test("the phone gets ready before it connects", async ({ app, page }) => {
+  await slowDownStickers(page);
+  await app.open();
+  await app.takePhoto();
+  await pressEagerly(page, "Stickers", "Accesories", "Accesories 5", "Next");
+  await pressEagerly(page, "Print");
+  await expect(app.status).toHaveText("Loading the picture...");
+  expect(await countLists(page)).toBe(1);
+  expect(await countTries(page)).toBe(0);
+  await isPrinted(app);
+});
+
+test("pressing print twice prints once", async ({ app, page }) => {
   await openWithPhoto(app);
-  await app.page.evaluate((when) => {
-    window.pretendBluetooth.printer.loseConnection = { afterWrites: 20, when };
-  }, when);
-  await app.button("Print").click();
-  await expect.poll(() => bytesAtPrinter(app.page)).not.toEqual([]);
-  await expect.poll(() => isConnected(app.page)).toBe(false);
-  await expect(app.status).not.toContainText("Printing");
-  return (await app.status.textContent())!;
+  await app.button("Print").evaluate((button: HTMLButtonElement) => {
+    button.click();
+    button.click();
+  });
+  await isPrinted(app);
+  expect(await countLists(page)).toBe(1);
+  expect(await countStickers(page)).toBe(1);
+});
+
+for (const isBusy of [true, "silent"] as const) {
+  test(`a busy printer that ${isBusy === true ? "refuses" : "never answers"}`, async ({
+    app,
+    page,
+  }) => {
+    await openWithPhoto(app);
+    await change(page, { isBusy });
+    await app.button("Print").click();
+    if (isBusy === "silent") {
+      await expect(app.status).toHaveText("Connecting to the printer...");
+      await app.keepScreenshot("message-connecting");
+    }
+    await expect(app.status).toContainText("may be busy", { timeout: 20_000 });
+    await expect(app.button("Print")).toBeDisabled();
+    await app.keepScreenshot("message-busy");
+
+    await app.button("Stop").click();
+    await expect(app.status).toHaveText("Stopped. Nothing was printed.");
+    await app.keepScreenshot("message-stopped");
+    expect(await bytesAtPrinter(page)).toEqual([]);
+
+    // Again, and now the other phone lets go.
+    await app.button("Print").click();
+    await expect(app.status).toContainText("may be busy", { timeout: 20_000 });
+    await page.evaluate(() => window.pretendBluetooth.printer.becomeFree());
+    await isPrinted(app);
+    expect(await countLists(page)).toBe(1);
+  });
 }
 
-test("the connection is lost between two writes", async ({ app }) => {
-  expect(await loseConnection(app, "between")).toBe(
-    "Printer is not connected.",
-  );
-  await printsAgain(app);
-});
-
-test("the connection is lost during a write, and can be made again", async ({
-  app,
-}) => {
-  expect(await loseConnection(app, "during")).not.toBe("");
-  await printsAgain(app);
-});
-
-test("known bug: a connection lost during a write gives a message for guests", async ({
-  app,
-}) => {
-  const message = await loseConnection(app, "during");
-  // JavaScript's own words, about reading something of null.
-  test.fail();
-  expect(message).not.toMatch(/null|undefined|TypeError/);
-});
-
-test("known bug: closing the list of printers doesn't open another", async ({
-  app,
-  page,
-}) => {
-  await openWithPhoto(app);
-  await page.evaluate(() => (window.pretendBluetooth.isListClosed = true));
-  await app.button("Print").click();
-  await expect(app.status).toHaveText("Connection Error");
-  const lists = await page.evaluate(() => window.pretendBluetooth.lists.length);
-  test.fail();
-  expect(lists).toBe(1);
-});
-
-test("the phone lets go of the printer within ten seconds", async ({
-  app,
-  page,
-}) => {
+test("a printer that stays busy", async ({ app, page }) => {
+  test.skip(!app.isPhone);
   await page.clock.install();
   await openWithPhoto(app);
+  await change(page, { isBusy: true });
   await app.button("Print").click();
-  await isPrinted(app);
-  await page.clock.fastForward(10_000);
-  await expect.poll(() => isConnected(page)).toBe(false);
-  await expect(app.status).toHaveText("Disconnected");
+  await expect(app.status).toContainText("may be busy");
+  await page.clock.runFor(65_000);
+  await expect(app.status).toContainText("No answer.");
+  await app.keepScreenshot("message-no-answer");
+  await page.clock.resume();
+  await printsAgain(app);
+  expect(await countLists(page)).toBe(2); // the list shows which printers answer
+});
+
+for (const when of ["between", "during"] as const) {
+  test(`the connection is lost ${when} writes: a message for guests, and they can print again`, async ({
+    app,
+    page,
+  }) => {
+    await openWithPhoto(app);
+    await page.evaluate((when) => {
+      window.pretendBluetooth.printer.loseConnection = { afterWrites: 20, when };
+    }, when);
+    await app.button("Print").click();
+    await expect(app.status).toHaveText(
+      "Lost the printer. Check your sticker, then print again.",
+    );
+    await app.keepScreenshot("message-lost");
+    expect(await isConnected(page)).toBe(false);
+    await page.waitForTimeout(2000);
+    expect(await countTries(page)).toBe(1); // no print that nobody asked for
+    await printsAgain(app);
+  });
+}
+
+test("the printer runs out of paper", async ({ app, page }) => {
+  await openWithPhoto(app);
+  await change(page, { isOutOfPaper: true });
+  await app.button("Print").click();
+  await expect(app.status).toContainText("The printer stopped.", {
+    timeout: 60_000,
+  });
+  await app.keepScreenshot("message-printer-stopped");
+  expect(await isConnected(page)).toBe(false);
   await printsAgain(app);
 });
 
-test("known bug: the phone lets go of the printer at once", async ({
+test("the phone lets go as soon as the paper is out, and not before", async ({
   app,
   page,
 }) => {
   await openWithPhoto(app);
+  await change(page, { printMs: 3000 });
   await app.button("Print").click();
+  await expect(app.status).toHaveText("Almost done...", { timeout: 60_000 });
+  await app.keepScreenshot("message-almost-done");
+  expect(await isConnected(page)).toBe(true);
   await isPrinted(app);
-  test.fail();
-  await expect.poll(() => isConnected(page), { timeout: 1000 }).toBe(false);
+  expect(await countStickers(page)).toBe(1); // letting go earlier loses it
 });
+
+test("going back stops trying, but not a print", async ({ app, page }) => {
+  await openWithPhoto(app);
+  await change(page, { isBusy: "silent" });
+  await app.button("Print").click();
+  await expect(app.status).toContainText("Connecting");
+  await app.button("Back").click();
+  await page.evaluate(() => window.pretendBluetooth.printer.becomeFree());
+  await app.button("Next").click();
+  await expect(app.status).toHaveText("Stopped. Nothing was printed.");
+  expect(await isConnected(page)).toBe(false);
+
+  await app.button("Print").click();
+  await expect(app.status).toContainText("Printing");
+  await app.button("Back").click();
+  await expect.poll(() => countStickers(page), { timeout: 60_000 }).toBe(1);
+  await expect.poll(() => isConnected(page)).toBe(false);
+});
+
+test("hiding the page stops trying, but not a print", async ({ app, page }) => {
+  await openWithPhoto(app);
+  await change(page, { isBusy: true });
+  await app.button("Print").click();
+  await expect(app.status).toContainText("may be busy");
+  await hide(page, true);
+  await expect(app.status).toContainText("because you left");
+  await app.keepScreenshot("message-hidden");
+  await hide(page, false);
+  await change(page, { isBusy: false });
+
+  await app.button("Print").click();
+  await expect(app.status).toContainText("Printing");
+  await hide(page, true);
+  await isPrinted(app);
+});
+
+test("closing the page lets go at once", async ({ app, page }) => {
+  await openWithPhoto(app);
+  await app.button("Print").click();
+  await expect(app.status).toContainText("Printing");
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  expect(await isConnected(page)).toBe(false);
+});
+
+for (const viewport of [
+  { width: 320, height: 568 },
+  { width: 360, height: 640 },
+  { width: 390, height: 844 },
+]) {
+  const size = `${viewport.width}x${viewport.height}`;
+
+  test.describe(size, () => {
+    test.use({ viewport });
+
+    test(`every message fits at ${size}`, async ({ app, page }) => {
+      test.skip(!app.isPhone);
+      await openWithPhoto(app);
+      const settings = page.getByText("Extra Settings", { exact: true });
+      const before = await settings.boundingBox();
+      const fits = async (name: string) => {
+        const status = (await app.status.boundingBox())!;
+        const top = (await settings.boundingBox())!.y;
+        expect(status.y + status.height, name).toBeLessThanOrEqual(top);
+        await expect(app.button("Print")).toBeInViewport({ ratio: 1 });
+        const extra = page.locator(".stage3-extra-button");
+        if (await extra.isVisible()) {
+          await expect(extra).toBeInViewport({ ratio: 1 });
+          const isCutOff = await extra.evaluate(
+            (button) => button.scrollWidth > button.clientWidth,
+          );
+          expect(isCutOff, `the extra button at ${name}`).toBe(false);
+        }
+        expect(await settings.boundingBox(), `${name} moves nothing`).toEqual(before);
+        await app.keepScreenshot(`fits-${size}-message-${name}`);
+      };
+      await fits("ready");
+
+      await page.evaluate(() => (window.pretendBluetooth.isListClosed = true));
+      await app.button("Print").click();
+      await expect(app.status).toContainText("No printer chosen.");
+      await fits("list-closed");
+      for (const [name, whyClosed, text] of [
+        ["bluetooth-off", "Bluetooth adapter not available.", "Turn on"],
+        ["not-allowed", "User denied the browser permission.", "Allow Bluetooth"],
+      ]) {
+        await page.evaluate((whyClosed) => {
+          window.pretendBluetooth.whyClosed = whyClosed;
+        }, whyClosed);
+        await app.button("Print").click();
+        await expect(app.status).toContainText(text);
+        await fits(name);
+      }
+      await page.evaluate(() => (window.pretendBluetooth.isListClosed = false));
+
+      await page.evaluate(() =>
+        Object.assign(window.pretendBluetooth.printer, { service: 0x180f }),
+      );
+      await app.button("Print").click();
+      await expect(app.status).toContainText("can't print on that");
+      await fits("not-a-printer");
+      await page.evaluate(() =>
+        Object.assign(window.pretendBluetooth.printer, { service: 0xff00 }),
+      );
+
+      await change(page, { isBusy: true });
+      await app.button("Print").click();
+      await expect(app.status).toContainText("may be busy");
+      await fits("busy");
+      await app.button("Stop").click();
+      await expect(app.status).toContainText("Stopped.");
+      await fits("stopped");
+      await app.button("Print").click();
+      await expect(app.status).toContainText("may be busy");
+      await hide(page, true);
+      await hide(page, false);
+      await fits("hidden");
+
+      await change(page, { isBusy: false });
+      await page.evaluate(() => {
+        const { printer } = window.pretendBluetooth;
+        printer.loseConnection = { afterWrites: 6, when: "between" };
+      });
+      await app.button("Print").click();
+      await expect(app.status).toContainText("Lost the printer.");
+      await fits("lost");
+      await page.evaluate(() => {
+        window.pretendBluetooth.printer.loseConnection = null;
+      });
+
+      await change(page, { isOutOfPaper: true });
+      await app.button("Print").click();
+      await expect(app.status).toContainText("The printer stopped.", {
+        timeout: 60_000,
+      });
+      await fits("printer-stopped");
+
+      await change(page, { printMs: Infinity }); // it never says that it is done
+      await app.button("Print").click();
+      await expect(app.status).toContainText("Printing");
+      await fits("printing");
+      await expect(app.status).toContainText("Sent.", { timeout: 60_000 });
+      await fits("sent");
+    });
+  });
+}
 
 test("the print button fits on a small phone", async ({ app }) => {
   test.skip(!app.isPhone);

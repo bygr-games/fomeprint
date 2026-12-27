@@ -14,6 +14,11 @@ export type PrintJob = {
   before: PrinterCommand[];
   dots: PrinterCommand;
   after: PrinterCommand[];
+  /**
+   * How long the paper can still be moving after the last command, in milliseconds.
+   * Only for when the printer doesn't say itself that it is done.
+   */
+  longestPrintMs: number;
 };
 
 const DENSITY = 6; // from 1 to 8
@@ -22,6 +27,11 @@ const FEED_DOTS = 32;
 const M110_SPEED = 5;
 const M110_DENSITY = 13; // from 1 to 15; meant to be as dark as 6 of 8 above
 const M110_LABELS_WITH_GAPS = 0x0a;
+
+// Reviews of the M110 measure 15 mm/s or more, at 8 rows per mm. This is 10 mm/s, and
+// a little for moving to the next label.
+const LONGEST_MS_PER_ROW = 12.5;
+const LONGEST_FEED_MS = 2000;
 
 const DEFAULT_PRINTER_WIDTH_BYTES = 48;
 const WIDE_PRINTER_WIDTH_BYTES = 72;
@@ -96,6 +106,8 @@ export function dotsToPrintJob(dots: Dots, deviceName: string): PrintJob {
     bytes: CMD.RASTER_HEADER(dots.widthBytes, dots.heightLines),
     waitMs: 30,
   };
+  const longestPrintMs =
+    LONGEST_FEED_MS + Math.ceil(dots.heightLines * LONGEST_MS_PER_ROW);
 
   if (isM110(deviceName)) {
     return {
@@ -107,6 +119,7 @@ export function dotsToPrintJob(dots: Dots, deviceName: string): PrintJob {
       ],
       dots: { bytes: dots.data, waitMs: 300 },
       after: [{ bytes: M110_CMD.FOOTER, waitMs: 500 }],
+      longestPrintMs,
     };
   }
 
@@ -122,5 +135,6 @@ export function dotsToPrintJob(dots: Dots, deviceName: string): PrintJob {
     ],
     dots: { bytes: dots.data, waitMs: 300 },
     after: [{ bytes: CMD.FEED(FEED_DOTS), waitMs: 500 }],
+    longestPrintMs,
   };
 }

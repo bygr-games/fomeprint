@@ -19,11 +19,10 @@ const COMPUTERS = [
   { width: 1440, height: 900 },
 ];
 
-/** Chrome's own words when a printer goes away; the app shows them as they are. */
+/** Longer than what the app says itself. */
 const LONGEST_MESSAGE =
-  "Failed to execute 'writeValueWithoutResponse' on " +
-  "'BluetoothRemoteGATTCharacteristic': GATT Server is disconnected. " +
-  "Cannot perform GATT operations.";
+  "The printer has not answered for a while, so it may be busy with the sticker of " +
+  "someone else, too far away from this phone, or switched off. Please try again later.";
 
 type Box = {
   name: string;
@@ -38,7 +37,7 @@ type Box = {
 const boxes = (app: Fomeprint): Promise<Box[]> =>
   app.page
     .locator(
-      "#canvasContainer canvas, .ui-square-action-button, [role=status], " +
+      "#canvasContainer canvas, .ui-square-action-button, .stage3-extra-button, [role=status], " +
         ".stage3-warning, .extra-settings-title",
     )
     .evaluateAll((elements) =>
@@ -157,7 +156,7 @@ for (const viewport of PHONES) {
   });
 }
 
-test("a message of two lines doesn't move the settings", async ({ app }) => {
+test("a message of three lines doesn't move the settings", async ({ app }) => {
   test.skip(!app.isPhone || app.isSafari);
   await app.open();
   await app.takePhoto();
@@ -165,9 +164,9 @@ test("a message of two lines doesn't move the settings", async ({ app }) => {
   const settings = app.page.getByText("Extra Settings", { exact: true });
   const before = await settings.boundingBox();
   await app.status.evaluate((status) => {
-    status.textContent = "Print failed unexpectedly.";
+    status.textContent = "Lost the printer. Check your sticker, then print again.";
   });
-  expect((await app.status.boundingBox())!.height).toBeGreaterThan(40);
+  expect((await app.status.boundingBox())!.height).toBeGreaterThan(60);
   expect(await settings.boundingBox()).toEqual(before);
 });
 
