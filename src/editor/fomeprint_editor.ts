@@ -154,7 +154,7 @@ export class FomeprintEditor {
     this.bottomUIContainer.appendChild(BottomUIComponent({}));
     this.extraSettingsContainer.appendChild(
       ExtraSettingsComponent({
-        binding: "fomeprint.errorMessages,fomeprint.adjustmentShaderId",
+        binding: "fomeprint.errorMessages,editorScene.shaders",
       }),
     );
     if (TouchManager.hasSeveralTouchPoints()) {

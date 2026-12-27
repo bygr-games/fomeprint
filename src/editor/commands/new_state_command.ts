@@ -108,19 +108,6 @@ export class NewStateCommand implements ICommand {
     };
     clearCommands();
     clearRedo();
-    DataStore.getInstance().setStore(
-      "fomeprint.adjustmentShaderId",
-      adjustmentShader.id,
-    );
-    DataStore.getInstance().setStore(
-      "fomeprint.bayerDitheringShaderId",
-      ditheringShader.id,
-    );
-    DataStore.getInstance().setStore(
-      "fomeprint.posterizeShaderId",
-      posterizeShader.id,
-    );
-    DataStore.getInstance().setStore("fomeprint.bnwShaderId", bnwShader.id);
     console.log("Camera layer ID:", cameraLayer.id);
     DataStore.getInstance().setStore("fomeprint.cameraLayerId", cameraLayer.id);
     DataStore.getInstance().setStore("fomeprint.videoLayerId", null);
@@ -130,12 +117,6 @@ export class NewStateCommand implements ICommand {
     DataStore.getInstance().setStore("fomeprint.stickerFileMessage", "");
     DataStore.getInstance().setStore("fomeprint.printMessage", "");
 
-    DataStore.getInstance().setStore(
-      "fomeprint.shaderIds",
-      state.shaders
-        .map((shader) => "editorScene.shaders.!" + shader.id)
-        .join(","),
-    );
     const activeThingId = DataStore.getInstance().getStore("activeThingId");
     DataStore.getInstance().setStore("activeThingId", null);
     touchThingsById(activeThingId);

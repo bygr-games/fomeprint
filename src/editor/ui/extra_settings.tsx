@@ -1,5 +1,9 @@
 import jsx from "./jsx";
-import { DataStore, KTUComponent } from "fra.ktu.red-component";
+import {
+  DataStore,
+  KTUComponent,
+  type ShaderLayerState,
+} from "fra.ktu.red-component";
 import { AdjustmentBrightnessControlComponent } from "./controls/adjustment_brightness_control";
 import { AdjustmentContrastControlComponent } from "./controls/adjustment_contrast_control";
 import { BayerPixelSizeControlComponent } from "./controls/bayer_pixel_size_control";
@@ -71,35 +75,19 @@ class ExtraSettings extends KTUComponent {
               </label>
             </div>
             <AdjustmentBrightnessControlComponent
-              binding={
-                "editorScene.shaders.!" +
-                DataStore.getInstance().getStore("fomeprint.adjustmentShaderId")
-              }
+              binding={this.bindingOf("adjustment")}
             />
             <AdjustmentContrastControlComponent
-              binding={
-                "editorScene.shaders.!" +
-                DataStore.getInstance().getStore("fomeprint.adjustmentShaderId")
-              }
+              binding={this.bindingOf("adjustment")}
             />
             {!this.isThresholdMode() && (
               <BayerPixelSizeControlComponent
-                binding={
-                  "editorScene.shaders.!" +
-                  DataStore.getInstance().getStore(
-                    "fomeprint.bayerDitheringShaderId",
-                  )
-                }
+                binding={this.bindingOf("bayer_dithering")}
               />
             )}
             {this.isThresholdMode() && (
               <PosterizeThresholdControlComponent
-                binding={
-                  "editorScene.shaders.!" +
-                  DataStore.getInstance().getStore(
-                    "fomeprint.posterizeShaderId",
-                  )
-                }
+                binding={this.bindingOf("posterize")}
               />
             )}
           </nav>
@@ -128,11 +116,18 @@ class ExtraSettings extends KTUComponent {
   }
 
   private isThresholdMode(): boolean {
-    const shaders = DataStore.getInstance().getStore("editorScene.shaders") as
-      | Array<{ type?: string; visible?: boolean }>
-      | undefined;
-    const posterizeShader = shaders?.find((item) => item.type === "posterize");
-    return posterizeShader?.visible === true;
+    return this.findShader("posterize")?.visible === true;
+  }
+
+  /** Looks in the scene that is open now, because another can take its place. */
+  private findShader(type: string): ShaderLayerState | undefined {
+    const shaders: ShaderLayerState[] | undefined =
+      DataStore.getInstance().getStore("editorScene.shaders");
+    return shaders?.find((shader) => shader.type === type);
+  }
+
+  private bindingOf(type: string): string {
+    return `editorScene.shaders.!${this.findShader(type)?.id}`;
   }
 }
 

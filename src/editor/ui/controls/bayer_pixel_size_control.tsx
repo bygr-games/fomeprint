@@ -1,13 +1,11 @@
 import jsx from "../jsx";
 import {
-  DataStore,
   KTUComponent,
   type BayerDitheringShaderState,
 } from "fra.ktu.red-component";
 import { executeCommand } from "../../../ktu/helpers/commands_manager";
 import { SetShaderFieldCommand } from "../../commands/shaders/set_shader_field_command";
 import { PIXEL_SIZE_LIMITS } from "../../helpers/setting_limits";
-import { getThingById } from "../../helpers/active_helper";
 
 class BayerPixelSizeControl extends KTUComponent {
   constructor(props: { binding?: string }) {
@@ -64,16 +62,8 @@ class BayerPixelSizeControl extends KTUComponent {
     return pixelSize;
   }
 
-  private getTargetShader(): BayerDitheringShaderState | null {
-    const shaderId = DataStore.getInstance().getStore(
-      "fomeprint.bayerDitheringShaderId",
-    );
-    const target = getThingById(shaderId);
-    if (!target) {
-      return null;
-    }
-
-    return target as BayerDitheringShaderState;
+  private getTargetShader(): BayerDitheringShaderState | undefined {
+    return this.bindingData[this.bindingKeys[0]];
   }
 }
 

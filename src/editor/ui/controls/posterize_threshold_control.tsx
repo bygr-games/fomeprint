@@ -1,13 +1,11 @@
 import jsx from "../jsx";
 import {
-  DataStore,
   KTUComponent,
   type PosterizeShaderState,
 } from "fra.ktu.red-component";
 import { executeCommand } from "../../../ktu/helpers/commands_manager";
 import { SetShaderFieldCommand } from "../../commands/shaders/set_shader_field_command";
 import { THRESHOLD_STEPS } from "../../helpers/setting_limits";
-import { getThingById } from "../../helpers/active_helper";
 
 class PosterizeThresholdControl extends KTUComponent {
   constructor(props: { binding?: string }) {
@@ -77,16 +75,8 @@ class PosterizeThresholdControl extends KTUComponent {
     return closestIndex;
   }
 
-  private getTargetShader(): PosterizeShaderState | null {
-    const shaderId = DataStore.getInstance().getStore(
-      "fomeprint.posterizeShaderId",
-    );
-    const target = getThingById(shaderId);
-    if (!target) {
-      return null;
-    }
-
-    return target as PosterizeShaderState;
+  private getTargetShader(): PosterizeShaderState | undefined {
+    return this.bindingData[this.bindingKeys[0]];
   }
 }
 

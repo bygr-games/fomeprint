@@ -9,18 +9,34 @@ async function makePhoto(
   width: number,
   height: number,
   shade: Shade,
-): Promise<string> {
+): Promise<Buffer> {
   const pixels = Uint8Array.from({ length: width * height }, (_, i) =>
     shade(i % width, Math.floor(i / width)),
   );
-  const photo = await sharp(pixels, { raw: { width, height, channels: 1 } })
+  return sharp(pixels, { raw: { width, height, channels: 1 } })
     .png()
     .toBuffer();
-  return `data:image/png;base64,${photo.toString("base64")}`;
 }
 
+const makeGradient = () => makePhoto(800, 600, (x, y) => ((x + y) / 1400) * 255);
+
+/** From black to white, as a picture to open. */
+export const gradientPicture = makeGradient;
+
+export type Settings = {
+  brightness: number;
+  contrast: number;
+  pixelSize: number;
+  threshold: number;
+  mode: "dither" | "threshold";
+};
+
 /** A scene that was saved on a phone of 360 pixels wide, with only a photo. */
-async function makeScene(photo: string, pixelSize: number): Promise<string> {
+function makeScene(
+  photo: Buffer,
+  pixelSize: number,
+  settings?: Settings,
+): string {
   const thing = { visible: true, signaledFields: {} };
   const layer = { ...thing, shaders: [], boundingBox: false };
   const shader = {
@@ -30,6 +46,7 @@ async function makeScene(photo: string, pixelSize: number): Promise<string> {
     blueDryWet: 1,
     alphaDryWet: 1,
   };
+  const isThreshold = settings?.mode === "threshold";
   return JSON.stringify({
     name: "Known picture",
     width: 360,
@@ -52,6 +69,24 @@ async function makeScene(photo: string, pixelSize: number): Promise<string> {
       },
     ],
     shaders: [
+      ...(settings
+        ? [
+            {
+              ...shader,
+              id: 5,
+              type: "adjustment",
+              name: "adjustment",
+              gamma: 1,
+              saturation: 1,
+              red: 1,
+              green: 1,
+              blue: 1,
+              alpha: 1,
+              brightness: settings.brightness,
+              contrast: settings.contrast,
+            },
+          ]
+        : []),
       { ...shader, id: 3, type: "bnw", name: "bnw" },
       {
         ...shader,
@@ -61,11 +96,27 @@ async function makeScene(photo: string, pixelSize: number): Promise<string> {
         levels: 2,
         matrixSize: 32,
         pixelSize,
+        visible: !isThreshold,
       },
+      ...(settings
+        ? [
+            {
+              ...shader,
+              id: 6,
+              type: "posterize",
+              name: "posterize",
+              levels: 2,
+              threshold: settings.threshold,
+              visible: isThreshold,
+            },
+          ]
+        : []),
     ],
     modulators: [],
     signals: [],
-    assets: { photo },
+    assets: {
+      photo: `data:image/png;base64,${photo.toString("base64")}`,
+    },
   });
 }
 
@@ -78,4 +129,8 @@ export const checkerboardScene = async (size: number): Promise<string> =>
 
 /** From black to white, with the usual coarseness. */
 export const gradientScene = async (): Promise<string> =>
-  makeScene(await makePhoto(800, 600, (x, y) => ((x + y) / 1400) * 255), 3);
+  makeScene(await makeGradient(), 3);
+
+/** The same photo, with every setting that the menu can change. */
+export const sceneWithSettings = async (settings: Settings): Promise<string> =>
+  makeScene(await makeGradient(), settings.pixelSize, settings);
