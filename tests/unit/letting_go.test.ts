@@ -30,6 +30,7 @@ async function printsAgain(setup: Setup): Promise<void> {
   const { pretend } = setup;
   pretend.loseConnection = null;
   pretend.isBusy = false;
+  pretend.switchOffAndOn(); // it can be waiting for the rest of a picture
   pretend.writes.length = 0;
   const { stickers } = pretend;
   expect(await start(setup)).toBe("printed");
@@ -105,7 +106,9 @@ describe("after a print", () => {
   test("a printer that stops by itself", async () => {
     const setup = await choosePretendPrinter();
     setup.pretend.isOutOfPaper = true;
-    expect(await start(setup)).toBe("stoppedByPrinter");
+    const end = start(setup);
+    await setup.clock.pass(10_000); // it could still print
+    expect(await end).toBe("stoppedByPrinter");
     expect(setup.pretend.gatt.connected).toBe(false);
   });
 
@@ -127,7 +130,7 @@ describe("a lost connection", () => {
         loseConnection: { afterWrites: 10, when },
       });
       const { pretend, clock } = setup;
-      expect(await start(setup)).toBe("connectionLost");
+      expect(await start(setup)).toBe("cutOff");
       await clock.pass(100_000);
       expect(pretend.writes.length).toBe(10);
       expect(pretend.tries).toBe(1);
@@ -250,7 +253,7 @@ describe("leaving", () => {
       printer.abandon();
       expect(pretend.gatt.connected).toBe(false);
     };
-    expect(await start(setup)).toBe("connectionLost");
+    expect(await start(setup)).toBe("cutOff");
     expect(pretend.writes.length).toBe(10);
   });
 });

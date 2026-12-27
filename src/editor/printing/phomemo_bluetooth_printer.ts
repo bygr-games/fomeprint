@@ -2,7 +2,7 @@
 // shortly as possible: everything is ready before connecting, and whatever happens the
 // connection ends with the print.
 
-import { PrinterMessages } from "./bytes_from_printer";
+import { PrinterMessages, type PrinterNews } from "./bytes_from_printer";
 import {
   dotsToPrintJob,
   getPrinterWidthBytes,
@@ -10,6 +10,7 @@ import {
   type PrintJob,
 } from "./dots_to_bytes";
 import { pictureToDots, type Picture } from "./picture_to_dots";
+import { PrintLog } from "./print_log";
 import {
   PrinterError,
   type PrinterOutcome,
@@ -34,11 +35,22 @@ const NAME_PREFIXES = ["M", "D", "P", "Q", "T", "A", "Phomemo"];
 
 const CHUNK_SIZE = 128;
 const CHUNK_DELAY_MS = 20;
+/** Without a sign that the pieces arrive, only going slower helps. */
+const CAREFUL_CHUNK_DELAY_MS = 40;
+
+/** How many pieces can be on their way while the printer confirms them: 1 KB. */
+const MOST_UNCONFIRMED = 8;
+const LONGEST_CONFIRMATION_MS = 1000;
 
 /** Connecting usually takes a second or two; to a busy printer it takes forever. */
 const LONGEST_CONNECT_MS = 8000;
-/** For each question to a connected printer, and for each write. */
+/** For each question to a connected printer, and for the first write. */
 const LONGEST_ANSWER_MS = 5000;
+/** For the other writes: Bluetooth itself gives up a connection after this. */
+const LONGEST_WRITE_MS = 30_000;
+/** A phone refuses a write when it still has too much to send. */
+const MOST_REFUSALS = 40;
+const REFUSED_PAUSE_MS = 25;
 const RETRY_PAUSE_MS = 1000;
 /** Long enough for a few other guests to print. */
 const LONGEST_TRYING_MS = 60_000;
@@ -65,17 +77,20 @@ type PrinterSurroundings = {
   wait: (ms: number) => Promise<void>;
   /** Does something later; gives what cancels it. */
   later: (ms: number, run: () => void) => () => void;
+  /** Milliseconds since any moment. */
+  now: () => number;
 };
 
 const BROWSER: PrinterSurroundings = {
   wait: (ms) =>
-    document.hidden && ms <= CHUNK_DELAY_MS
+    document.hidden && ms <= CAREFUL_CHUNK_DELAY_MS
       ? waitWhileHidden(ms)
       : new Promise((resolve) => window.setTimeout(resolve, ms)),
   later: (ms, run) => {
     const timer = window.setTimeout(run, ms);
     return () => window.clearTimeout(timer);
   },
+  now: () => performance.now(),
 };
 
 type BluetoothOfBrowser = {
@@ -94,8 +109,14 @@ class PrintTask {
   readonly ended: Promise<never>;
   private rejectEnded!: (error: PrinterError) => void;
   hasSent = false;
+  /** Before that, the printer waits for the rest of the picture. */
+  isPictureSent = false;
+  /** Asking the printer to confirm writes went wrong. */
+  avoidsResponse = false;
+  readonly log: PrintLog;
 
-  constructor() {
+  constructor(log: PrintLog) {
+    this.log = log;
     this.ended = new Promise((_, reject) => (this.rejectEnded = reject));
     this.ended.catch(() => {}); // it may end when nothing is waiting
   }
@@ -109,28 +130,39 @@ class PrintTask {
 class Connection {
   readonly device: any;
   characteristic: any = null;
-  useWriteWithResponse = false;
+  /** The printer's Bluetooth answers each write, so nothing gets lost on the way. */
+  isWithResponse = false;
   isOpen = false;
   /** Rejects when the connection is lost. */
   readonly lost: Promise<never>;
   lose!: () => void;
-  /** Resolves when the printer says that the paper is out, or that it stopped. */
-  readonly finished: Promise<"printed" | "stopped">;
-  private finish!: (news: "printed" | "stopped") => void;
-  isPictureSent = false;
+  /** Resolves when the printer says that the paper is out. */
+  readonly printed: Promise<"printed">;
+  private finish!: (news: "printed") => void;
+  /** It can be about this print or about one before, so it only counts at the end. */
+  saidStopped = false;
+  onTaken = () => {};
+  private readonly task: PrintTask;
 
-  constructor(device: any) {
+  constructor(device: any, task: PrintTask) {
     this.device = device;
+    this.task = task;
     this.lost = new Promise((_, reject) => {
       this.lose = () => reject(new Error("The connection was lost."));
     });
     this.lost.catch(() => {});
-    this.finished = new Promise((resolve) => (this.finish = resolve));
+    this.printed = new Promise((resolve) => (this.finish = resolve));
   }
 
-  hear(news: "printed" | "stopped" | undefined): void {
-    // Before that, it can only be about the print of another guest.
-    if (news === "stopped" || (news && this.isPictureSent)) {
+  hear(news: PrinterNews): void {
+    const { log, isPictureSent } = this.task;
+    if (news === "taken" && log.piecesSent > 0) {
+      log.piecesConfirmed++;
+      this.onTaken();
+    } else if (news === "stopped" && log.piecesSent > 0) {
+      this.saidStopped = true;
+    } else if (news === "printed" && isPictureSent) {
+      // Before that, it can only be about the print of another guest.
       this.finish(news);
     }
   }
@@ -143,6 +175,8 @@ export class PhomemoBluetoothPrinter {
   private connection: Connection | null = null;
   /** On some phones, listening to the printer ends the connection. */
   private isListeningHarmful = false;
+  private prints = 0;
+  private lastLog = "";
 
   private readonly surroundings: PrinterSurroundings;
   private readonly listeners = new Set<StatusListener>();
@@ -167,6 +201,11 @@ export class PhomemoBluetoothPrinter {
 
   isBluetoothAvailable(): boolean {
     return typeof getBluetooth()?.requestDevice === "function";
+  }
+
+  /** What happened during the last print, to find out why it went wrong. */
+  getLog(): string {
+    return this.lastLog;
   }
 
   hasPrinter(): boolean {
@@ -238,27 +277,35 @@ export class PhomemoBluetoothPrinter {
       throw new Error("The printer is not chosen yet, or already printing.");
     }
 
-    const task = new PrintTask();
+    const dots = pictureToDots(picture, {
+      printerWidth: this.getWidthDots(),
+      whiteRowsAbove,
+    });
+    const job = dotsToPrintJob(dots, this.device.name ?? "");
+    const log = new PrintLog(
+      `Print ${++this.prints}: ${dots.heightLines} rows`,
+      Math.ceil(job.dots.bytes.length / CHUNK_SIZE),
+      this.surroundings.now,
+    );
+    const task = new PrintTask(log);
     this.task = task;
     this.setStatus({ step: "connecting", progress: 0, outcome: undefined });
     let outcome: PrinterOutcome = "failed";
+    let reason = "";
     try {
-      const dots = pictureToDots(picture, {
-        printerWidth: this.getWidthDots(),
-        whiteRowsAbove,
-      });
-      const job = dotsToPrintJob(dots, this.device.name ?? "");
       outcome = await this.keepTrying(task, job);
     } catch (error) {
       const problem =
         error instanceof PrinterError
           ? error
-          : new PrinterError(task.hasSent ? "connectionLost" : "failed", error);
+          : new PrinterError(this.whyItEnded(task), error);
       outcome = problem.outcome;
+      reason = problem.message;
       throw problem;
     } finally {
       this.letGo();
       this.task = null;
+      this.lastLog = log.end(reason || outcome);
       if (outcome === "notAPrinter" || outcome === "noAnswer") {
         // The next print shows the list again: it only has printers that answer.
         this.device = null;
@@ -268,6 +315,11 @@ export class PhomemoBluetoothPrinter {
     }
   }
 
+  private whyItEnded({ hasSent, isPictureSent }: PrintTask): PrinterOutcome {
+    if (!hasSent) return "failed";
+    return isPictureSent ? "connectionLost" : "cutOff";
+  }
+
   /** Stops trying to connect. A print that has started goes on, to not waste a sticker. */
   stopTrying(why: "stoppedByGuest" | "stoppedWhenHidden"): void {
     if (this.task && !this.task.hasSent) {
@@ -275,9 +327,13 @@ export class PhomemoBluetoothPrinter {
     }
   }
 
-  /** Lets go of the printer now, also in the middle of a print: the page is closing. */
+  /**
+   * Lets go of the printer now, also in the middle of a print, which can leave it
+   * waiting for the rest. Only for a page that closes and can't send that anyway.
+   */
   abandon(): void {
-    this.task?.end(this.task.hasSent ? "connectionLost" : "stoppedWhenHidden");
+    const { task } = this;
+    task?.end(task.hasSent ? this.whyItEnded(task) : "stoppedWhenHidden");
     this.letGo();
   }
 
@@ -317,7 +373,8 @@ export class PhomemoBluetoothPrinter {
     task: PrintTask,
     job: PrintJob,
   ): Promise<PrinterOutcome> {
-    const connection = new Connection(this.device);
+    const { log } = task;
+    const connection = new Connection(this.device, task);
     this.connection = connection;
     const within = <T>(ms: number, work: Promise<T>): Promise<T> =>
       this.within(ms, work, task.ended, connection.lost);
@@ -325,14 +382,51 @@ export class PhomemoBluetoothPrinter {
     const wait = (ms: number) =>
       Promise.race([this.surroundings.wait(ms), task.ended, connection.lost]);
 
+    log.step("connecting");
     const server = await within(LONGEST_CONNECT_MS, this.openConnection());
     connection.isOpen = true;
     await wait(100);
     const service = await this.findService(server, answer);
-    await this.listen(connection, service, answer);
+    const { write, writeWithoutResponse } =
+      connection.characteristic.properties ?? {};
+    connection.isWithResponse =
+      !!write && !(task.avoidsResponse && writeWithoutResponse);
+    const channels = await this.listen(task, connection, service, answer);
+    log.step(`connected, listening to ${channels.join(" and ") || "nothing"}`);
 
     const send = async (bytes: Uint8Array): Promise<void> => {
-      await answer(this.write(connection, bytes));
+      const start = this.surroundings.now();
+      for (let refusals = 0; ; refusals++) {
+        try {
+          await within(
+            task.hasSent ? LONGEST_WRITE_MS : LONGEST_ANSWER_MS,
+            this.write(connection, bytes),
+          );
+          break;
+        } catch (error) {
+          if (!task.hasSent) {
+            // The next try is another connection, and uses the other way.
+            task.avoidsResponse = connection.isWithResponse;
+            log.step("first write failed");
+            throw error;
+          }
+          // Leaving a piece out would leave the printer waiting for it forever.
+          if (
+            error instanceof PrinterError ||
+            isNamed(error, "TimeoutError") ||
+            !connection.device.gatt.connected ||
+            refusals === MOST_REFUSALS
+          ) {
+            throw error;
+          }
+          log.refusedWrites++;
+          await wait(REFUSED_PAUSE_MS);
+        }
+      }
+      log.slowestWriteMs = Math.max(
+        log.slowestWriteMs,
+        this.surroundings.now() - start,
+      );
       task.hasSent = true;
     };
     const sendCommands = async (commands: PrinterCommand[]) => {
@@ -343,42 +437,72 @@ export class PhomemoBluetoothPrinter {
     };
 
     this.setStatus({ step: "printing", progress: 0 });
+    log.step(`sending ${connection.isWithResponse ? "with" : "without"} response`);
     await sendCommands(job.before);
-    const { bytes, waitMs } = job.dots;
-    for (let offset = 0; offset < bytes.length; offset += CHUNK_SIZE) {
-      const end = Math.min(offset + CHUNK_SIZE, bytes.length);
-      await send(bytes.slice(offset, end));
-      await wait(CHUNK_DELAY_MS);
-      this.setStatus({ progress: Math.round((end / bytes.length) * 100) });
-    }
-    connection.isPictureSent = true;
+    await this.sendPicture(task, connection, job.dots.bytes, send, wait);
+    task.isPictureSent = true;
+    log.step("picture sent");
     this.setStatus({ step: "finishing" });
-    await wait(waitMs);
+    await wait(job.dots.waitMs);
     await sendCommands(job.after);
+    log.step("all sent, waiting for the paper");
 
-    // A printer that loses its connection too early drops what it hasn't printed yet,
-    // and a write that has succeeded may still be on its way.
-    const news = await this.waitForPaper(task, connection, job.longestPrintMs);
-    if (news === "stopped") {
+    // A printer that loses its connection too early drops what it hasn't printed yet.
+    // So whatever else it says, only "printed" ends this sooner.
+    const news = await this.atMost(
+      job.longestPrintMs,
+      connection.printed,
+      task.ended,
+      connection.lost,
+    );
+    if (news !== "timeIsUp") {
+      return news;
+    }
+    if (connection.saidStopped) {
       throw new PrinterError("stoppedByPrinter");
     }
-    return news;
+    return "sent";
   }
 
-  /** Until the printer says that it is done, or else until it must be. */
-  private async waitForPaper(
+  /** Not faster than the printer takes it, as far as it tells. */
+  private async sendPicture(
     task: PrintTask,
-    { finished, lost }: Connection,
-    longestMs: number,
-  ): Promise<"printed" | "stopped" | "sent"> {
-    let cancel = () => {};
-    const timeIsUp = new Promise<"sent">((resolve) => {
-      cancel = this.surroundings.later(longestMs, () => resolve("sent"));
-    });
-    try {
-      return await Promise.race([finished, timeIsUp, task.ended, lost]);
-    } finally {
-      cancel();
+    connection: Connection,
+    bytes: Uint8Array,
+    send: (bytes: Uint8Array) => Promise<void>,
+    wait: (ms: number) => Promise<void>,
+  ): Promise<void> {
+    const { log } = task;
+    let pauseMs = connection.isWithResponse
+      ? CHUNK_DELAY_MS
+      : CAREFUL_CHUNK_DELAY_MS;
+    let isConfirming = true;
+
+    for (let offset = 0; offset < bytes.length; offset += CHUNK_SIZE) {
+      const end = Math.min(offset + CHUNK_SIZE, bytes.length);
+      log.piecesSent++;
+      await send(bytes.slice(offset, end));
+      await wait(pauseMs);
+      while (
+        isConfirming &&
+        log.piecesConfirmed > 0 &&
+        log.piecesSent - log.piecesConfirmed >= MOST_UNCONFIRMED
+      ) {
+        log.waits++;
+        const news = await this.atMost(
+          LONGEST_CONFIRMATION_MS,
+          new Promise<void>((resolve) => (connection.onTaken = resolve)),
+          task.ended,
+          connection.lost,
+        );
+        if (news === "timeIsUp") {
+          // It doesn't confirm every piece after all.
+          isConfirming = false;
+          pauseMs = CAREFUL_CHUNK_DELAY_MS;
+          log.step(`no confirmation, slower from piece ${log.piecesSent}`);
+        }
+      }
+      this.setStatus({ progress: Math.round((end / bytes.length) * 100) });
     }
   }
 
@@ -409,8 +533,6 @@ export class PhomemoBluetoothPrinter {
           service.getCharacteristic(WRITE_CHARACTERISTIC_UUID),
         );
         this.connection!.characteristic = characteristic;
-        const { writeWithoutResponse, write } = characteristic.properties ?? {};
-        this.connection!.useWriteWithResponse = !writeWithoutResponse && !!write;
         return service;
       } catch (error) {
         if (!isNamed(error, "NotFoundError")) {
@@ -421,14 +543,19 @@ export class PhomemoBluetoothPrinter {
     throw new PrinterError("notAPrinter");
   }
 
-  /** So that the printer can say when it is done. Printing works without it too. */
+  /**
+   * So that the printer can say when it is done. Printing works without it too. Gives
+   * what it listens to.
+   */
   private async listen(
+    task: PrintTask,
     connection: Connection,
     service: any,
     answer: <T>(work: Promise<T>) => Promise<T>,
-  ): Promise<void> {
+  ): Promise<string[]> {
+    const channels: string[] = [];
     if (this.isListeningHarmful) {
-      return;
+      return channels;
     }
     for (const uuid of NOTIFY_CHARACTERISTIC_UUIDS) {
       try {
@@ -439,16 +566,19 @@ export class PhomemoBluetoothPrinter {
         if (!notify && !indicate) {
           continue;
         }
+        const channel = uuid.toString(16);
         const messages = new PrinterMessages();
         characteristic.addEventListener(
           "characteristicvaluechanged",
           ({ target }: { target: { value: DataView } }) => {
             const { buffer, byteOffset, byteLength } = target.value;
             const bytes = new Uint8Array(buffer, byteOffset, byteLength);
-            connection.hear(messages.read(bytes));
+            task.log.hear(channel, bytes);
+            for (const news of messages.read(bytes)) connection.hear(news);
           },
         );
         await answer(characteristic.startNotifications());
+        channels.push(channel);
       } catch (error) {
         if (error instanceof PrinterError) {
           throw error;
@@ -459,29 +589,27 @@ export class PhomemoBluetoothPrinter {
         // In Chrome on some phones this fails, and the connection breaks soon after:
         // https://github.com/transcriptionstream/phomymo/issues/5
         this.isListeningHarmful = true;
+        task.log.step(`listening on ${uuid.toString(16)} failed`);
         throw error;
       }
     }
+    return channels;
   }
 
   private async write(
     connection: Connection,
     bytes: Uint8Array,
   ): Promise<void> {
-    const { characteristic, device } = connection;
+    const { characteristic, isWithResponse } = connection;
     const buffer = new Uint8Array(bytes).buffer;
-    if (!connection.useWriteWithResponse) {
-      try {
-        await characteristic.writeValueWithoutResponse(buffer);
-        return;
-      } catch (error) {
-        if (!device.gatt.connected) {
-          throw error;
-        }
-        connection.useWriteWithResponse = true;
-      }
+    if (!isWithResponse) {
+      await characteristic.writeValueWithoutResponse(buffer);
+    } else if (characteristic.writeValueWithResponse) {
+      await characteristic.writeValueWithResponse(buffer);
+    } else {
+      // Older browsers. The browser chooses, so this may be without response.
+      await characteristic.writeValue(buffer);
     }
-    await characteristic.writeValue(buffer);
   }
 
   private pause(ms: number, task: PrintTask): Promise<void> {
@@ -497,14 +625,27 @@ export class PhomemoBluetoothPrinter {
     work: Promise<T>,
     ...ends: Promise<never>[]
   ): Promise<T> {
-    let cancel = () => {};
-    const tooLong = new Promise<never>((_, reject) => {
-      cancel = this.surroundings.later(ms, () =>
-        reject(new Error("The printer took too long to answer.")),
+    const result = await this.atMost(ms, work, ...ends);
+    if (result === "timeIsUp") {
+      throw new DOMException(
+        "The printer took too long to answer.",
+        "TimeoutError",
       );
+    }
+    return result;
+  }
+
+  private async atMost<T>(
+    ms: number,
+    work: Promise<T>,
+    ...ends: Promise<never>[]
+  ): Promise<T | "timeIsUp"> {
+    let cancel = () => {};
+    const timeIsUp = new Promise<"timeIsUp">((resolve) => {
+      cancel = this.surroundings.later(ms, () => resolve("timeIsUp"));
     });
     try {
-      return await Promise.race([work, tooLong, ...ends]);
+      return await Promise.race([work, timeIsUp, ...ends]);
     } finally {
       cancel();
     }

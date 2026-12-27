@@ -14,6 +14,8 @@ type WholePrintCase = {
   name: string;
   picture: Picture;
   printer?: PretendPrinterOptions;
+  /** The hash was made when the transcript still said this of each write. */
+  hashedAs?: "write with response";
   /** SHA-256 of the transcript's lines, joined with newlines. */
   sha256: string;
 };
@@ -47,12 +49,14 @@ export const WHOLE_PRINT_CASES: WholePrintCase[] = [
     name: "a printer that only writes with response",
     picture: scale(noise(200, 40), 384, 77),
     printer: { properties: { write: true, writeWithoutResponse: false } },
+    hashedAs: "write with response",
     sha256: "db61c16c6ae5159ff526d8494d1e66f201b7ca317601d5268413cb18fb983ab4",
   },
   {
     name: "a printer that refuses writes without response",
     picture: scale(noise(200, 40), 384, 77),
     printer: { refusesWithoutResponse: true },
+    hashedAs: "write with response",
     sha256: "db61c16c6ae5159ff526d8494d1e66f201b7ca317601d5268413cb18fb983ab4",
   },
 ];

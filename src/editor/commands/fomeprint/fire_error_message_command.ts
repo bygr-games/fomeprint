@@ -1,5 +1,9 @@
 import type { ICommand } from "../icommand";
 import { DataStore } from "fra.ktu.red-component";
+
+/** The oldest messages go first: a phone at a party prints many times. */
+const MOST_MESSAGES = 20;
+
 export class FireErrorMessageCommand implements ICommand {
   historyLabel = "FireErrorMessageCommand";
 
@@ -14,7 +18,10 @@ export class FireErrorMessageCommand implements ICommand {
     const errorMessages: string[] =
       DataStore.getInstance().getStore("fomeprint.errorMessages") || [];
     errorMessages.push(this.message);
-    DataStore.getInstance().setStore("fomeprint.errorMessages", errorMessages);
+    DataStore.getInstance().setStore(
+      "fomeprint.errorMessages",
+      errorMessages.slice(-MOST_MESSAGES),
+    );
   }
 
   revert(): void {

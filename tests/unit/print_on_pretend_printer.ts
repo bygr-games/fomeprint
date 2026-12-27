@@ -8,8 +8,14 @@ import {
 
 /** Time that only passes when a test says so. */
 class PretendClock {
-  private now = 0;
+  now = 0;
   private readonly timers = new Set<{ at: number; run: () => void }>();
+
+  private readonly settle: () => Promise<void>;
+
+  constructor(settle: () => Promise<void>) {
+    this.settle = settle;
+  }
 
   readonly later = (ms: number, run: () => void) => {
     const timer = { at: this.now + ms, run };
@@ -24,7 +30,7 @@ class PretendClock {
   async pass(ms: number): Promise<void> {
     const end = this.now + ms;
     while (true) {
-      await settle();
+      await this.settle();
       const [next] = [...this.timers].sort((a, b) => a.at - b.at);
       if (!next || next.at > end) break;
       this.now = next.at;
@@ -42,22 +48,34 @@ export async function settle(): Promise<void> {
   }
 }
 
-/** The real printer class; the guest chose a pretend printer. Pauses take no time. */
-export async function choosePretendPrinter(options?: PretendPrinterOptions) {
-  const pretend = new PretendPrinter(options);
+/**
+ * The real printer class; the guest chose a pretend printer. Pauses take no time, unless
+ * the test needs the timing: then everything waits for the pretend clock.
+ */
+export async function choosePretendPrinter(
+  options?: PretendPrinterOptions,
+  { isTimed = false } = {},
+) {
+  // When everything waits for the pretend clock, there are no real timers to wait for.
+  const clock = new PretendClock(
+    isTimed ? () => new Promise((resolve) => setImmediate(resolve)) : settle,
+  );
+  const pretend = new PretendPrinter({
+    ...options,
+    ...(isTimed && { later: clock.later }),
+  });
   /** Every write and every pause of a print, in order. */
   const transcript: string[] = [];
-  pretend.onWrite = ({ bytes, withResponse }) =>
-    transcript.push(
-      `${withResponse ? "write with response" : "write"} ${bytes.toHex()}`,
-    );
+  pretend.onWrite = ({ bytes }) =>
+    void transcript.push(`write ${bytes.toHex()}`);
 
-  const clock = new PretendClock();
   const printer = new PhomemoBluetoothPrinter({
     wait: async (ms) => {
       if (transcript.length > 0) transcript.push(`wait ${ms}`);
+      if (isTimed) await new Promise<void>((run) => clock.later(ms, run));
     },
     later: clock.later,
+    now: () => clock.now,
   });
 
   const statuses: PrinterStatus[] = [];

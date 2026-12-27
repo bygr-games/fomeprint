@@ -24,6 +24,8 @@ export type PrinterOutcome =
   | "stoppedWhenHidden"
   | "stoppedByPrinter"
   | "connectionLost"
+  /** The connection was lost, or the page closed, in the middle of the picture. */
+  | "cutOff"
   | "failed";
 
 export type PrinterStatus = {
@@ -53,7 +55,10 @@ type Words = { text: string; kind: "ok" | "busy" | "warn" };
 // doesn't answer, so it says "may".
 const OUTCOMES: Record<PrinterOutcome, Words> = {
   printed: { text: "Printed. Take your sticker!", kind: "ok" },
-  sent: { text: "Sent. Is your sticker there?", kind: "ok" },
+  sent: {
+    text: "Sent, but the printer didn't say it's done. Check your sticker.",
+    kind: "busy",
+  },
   listClosed: {
     text: "No printer chosen. If yours isn't listed, it may be busy.",
     kind: "busy",
@@ -77,11 +82,16 @@ const OUTCOMES: Record<PrinterOutcome, Words> = {
     kind: "busy",
   },
   stoppedByPrinter: {
-    text: "The printer stopped. Check the paper, then print again.",
+    text: "The printer stopped. Check the paper, or switch it off and on.",
     kind: "warn",
   },
   connectionLost: {
     text: "Lost the printer. Check your sticker, then print again.",
+    kind: "warn",
+  },
+  // No command is known that makes a printer forget half a picture.
+  cutOff: {
+    text: "Lost the printer. If it waits for data, switch it off and on.",
     kind: "warn",
   },
   failed: { text: "Something went wrong. Try to print again.", kind: "warn" },

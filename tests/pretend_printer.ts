@@ -1,12 +1,15 @@
 // A pretend printer: the few Web Bluetooth objects the camera uses, without
 // Bluetooth. It remembers every write, says when a print is done, and can be busy, not
-// answer, or lose the connection halfway.
+// answer, or lose the connection halfway. As the real one, it takes the rows it was
+// promised before anything else: with fewer it waits, also for the next phone.
 
 const WRITE_CHARACTERISTIC = 0xff02;
 const NOTIFY_CHARACTERISTICS = [0xff01, 0xff03];
 
 const PRINTED = [0x1a, 0x0f, 0x0c];
 const STOPPED = [0x1a, 0x0b, 0xb8];
+const TAKEN = [0x01, 0x01];
+const PICTURE_HEADER = "1d763000";
 /** The last command of a print: of the M110, and of the others. */
 const LAST_COMMANDS = ["1ff005001ff00300", "1b4a20"];
 
@@ -25,6 +28,19 @@ export type PretendPrinterOptions = {
   properties?: { write: boolean; writeWithoutResponse: boolean };
   /** Refuse every write without response, whatever the properties say. */
   refusesWithoutResponse?: boolean;
+  refusesWithResponse?: boolean;
+  /**
+   * How long one write takes through the air, one after the other. A write without
+   * response is over for the phone at once, and lost if the phone lets go before.
+   */
+  airMs?: number;
+  /** How long it takes to take in one piece, and how many can wait for that. */
+  takeMs?: number;
+  roomForPieces?: number;
+  /** Says 01 01 after every so many pieces of a picture; otherwise never. */
+  confirmsEvery?: number;
+  /** Does something later; tests with a pretend clock pass their own. */
+  later?: (ms: number, run: () => void) => () => void;
   /**
    * Lose the connection once this many writes have arrived: right after the last
    * of them, or while the next one is being sent.
@@ -44,6 +60,8 @@ export class PretendPrinter extends EventTarget {
   isBusy: boolean | "silent" = false;
   /** How many times a phone tried to connect. */
   tries = 0;
+  /** Which connection this is, counted. */
+  private connection = 0;
   /** How long the paper takes; never, if Infinity. */
   printMs = 0;
   /** The paper is out. */
@@ -54,7 +72,17 @@ export class PretendPrinter extends EventTarget {
   private readonly characteristics = new Map<number, EventTarget>();
   /** Phones that wait for an answer. */
   private waiting: { accept: () => void; refuse: () => void }[] = [];
-  private printing: ReturnType<typeof setTimeout> | undefined;
+  private stopPrinting = () => {};
+  airMs: number;
+  /** Lets the phone refuse this many writes that come now. */
+  refusals = 0;
+  /** How many bytes of the picture are still to come. */
+  missing = 0;
+  /** Pieces that came too fast, and were dropped. */
+  overflows = 0;
+  private taken = 0;
+  private inAir: Promise<void> = Promise.resolve();
+  private readonly room: Uint8Array[] = [];
 
   service: number | string;
   private readonly options: PretendPrinterOptions;
@@ -65,6 +93,7 @@ export class PretendPrinter extends EventTarget {
     this.service = options.service ?? 0xff00;
     this.name = options.name ?? "M110";
     this.loseConnection = options.loseConnection ?? null;
+    this.airMs = options.airMs ?? 0;
   }
 
   readonly gatt = {
@@ -83,6 +112,7 @@ export class PretendPrinter extends EventTarget {
         throw new DOMException("Connection attempt failed.", "NetworkError");
       }
       this.gatt.connected = true;
+      this.connection++;
       return { getPrimaryService: this.getPrimaryService };
     },
     disconnect: () => {
@@ -92,6 +122,11 @@ export class PretendPrinter extends EventTarget {
       this.dropConnection();
     },
   };
+
+  switchOffAndOn(): void {
+    this.dropConnection();
+    this.missing = 0;
+  }
 
   /** The other phone lets go, and phones that still wait are connected. */
   becomeFree(): void {
@@ -117,8 +152,10 @@ export class PretendPrinter extends EventTarget {
   dropConnection(): void {
     if (!this.gatt.connected) return;
     this.gatt.connected = false;
+    this.connection++;
     // What isn't printed yet is lost, as was measured on an M220.
-    clearTimeout(this.printing);
+    this.stopPrinting();
+    this.room.length = 0;
     this.characteristics.clear();
     this.dispatchEvent(new Event("gattserverdisconnected"));
   }
@@ -137,13 +174,15 @@ export class PretendPrinter extends EventTarget {
           write: true,
           writeWithoutResponse: true,
         },
-        writeValue: (buffer: ArrayBuffer) => this.receive(buffer, true),
-        writeValueWithoutResponse: async (buffer: ArrayBuffer) => {
-          if (this.options.refusesWithoutResponse) {
-            throw new DOMException("Not supported.", "NotSupportedError");
-          }
-          await this.receive(buffer, false);
-        },
+        // As in Chrome on Android: without response if the printer offers both.
+        writeValue: (buffer: ArrayBuffer) =>
+          this.send(
+            buffer,
+            this.options.properties?.writeWithoutResponse === false,
+          ),
+        writeValueWithResponse: (buffer: ArrayBuffer) => this.send(buffer, true),
+        writeValueWithoutResponse: (buffer: ArrayBuffer) =>
+          this.send(buffer, false),
       };
     }
     if (
@@ -167,6 +206,35 @@ export class PretendPrinter extends EventTarget {
     throw new DOMException(`No characteristic ${uuid}.`, "NotFoundError");
   };
 
+  private readonly later = (ms: number, run: () => void): (() => void) => {
+    if (this.options.later) return this.options.later(ms, run);
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  };
+
+  private async send(buffer: ArrayBuffer, withResponse: boolean) {
+    const { refusesWithoutResponse, refusesWithResponse } = this.options;
+    if (withResponse ? refusesWithResponse : refusesWithoutResponse) {
+      throw new DOMException("Not supported.", "NotSupportedError");
+    }
+    if (this.refusals > 0) {
+      this.refusals--;
+      throw new DOMException("GATT operation failed.", "NetworkError");
+    }
+    const { airMs } = this;
+    if (airMs === 0) return this.receive(buffer, withResponse);
+
+    const { connection } = this;
+    const arriving = this.inAir.then(async () => {
+      await new Promise<void>((resolve) => this.later(airMs, resolve));
+      if (this.connection === connection) {
+        await this.receive(buffer, withResponse);
+      }
+    });
+    this.inAir = arriving.catch(() => {});
+    if (withResponse) await arriving;
+  }
+
   private async receive(buffer: ArrayBuffer, withResponse: boolean) {
     const lose = this.loseConnection;
     if (lose?.when === "during" && this.writes.length === lose.afterWrites) {
@@ -179,21 +247,53 @@ export class PretendPrinter extends EventTarget {
     const write = { bytes: new Uint8Array(buffer.slice(0)), withResponse };
     this.writes.push(write);
     this.onWrite(write);
-    if (LAST_COMMANDS.includes(write.bytes.toHex())) this.print();
+    if (this.options.takeMs === undefined) {
+      this.take(write.bytes);
+    } else if (this.room.length >= (this.options.roomForPieces ?? Infinity)) {
+      this.overflows++;
+    } else {
+      this.room.push(write.bytes);
+      if (this.room.length === 1) this.takeNext();
+    }
 
     if (lose?.when === "between" && this.writes.length === lose.afterWrites) {
       this.dropConnection();
     }
   }
 
+  private takeNext(): void {
+    const { connection } = this;
+    this.later(this.options.takeMs!, () => {
+      if (this.connection !== connection) return;
+      this.take(this.room.shift()!);
+      if (this.room.length > 0) this.takeNext();
+    });
+  }
+
+  private take(bytes: Uint8Array): void {
+    const { confirmsEvery } = this.options;
+    if (this.missing > 0) {
+      this.missing = Math.max(0, this.missing - bytes.length);
+      this.taken++;
+      if (confirmsEvery && this.taken % confirmsEvery === 0) {
+        this.say(0xff03, TAKEN);
+      }
+    } else if (bytes.toHex().startsWith(PICTURE_HEADER)) {
+      this.taken = 0;
+      this.missing = (bytes[4] + 256 * bytes[5]) * (bytes[6] + 256 * bytes[7]);
+    } else if (LAST_COMMANDS.includes(bytes.toHex())) {
+      this.print();
+    }
+  }
+
   private print(): void {
     if (this.printMs === Infinity) return;
-    this.printing = setTimeout(() => {
+    this.stopPrinting = this.later(this.printMs, () => {
       if (!this.isOutOfPaper) this.stickers++;
       this.say(
         this.options.saysDoneOn ?? 0xff01,
         this.isOutOfPaper ? STOPPED : PRINTED,
       );
-    }, this.printMs);
+    });
   }
 }

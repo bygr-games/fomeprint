@@ -55,7 +55,8 @@ class Stage3 extends KTUComponent {
   /**
    * A print that has started goes on when the guest goes back or looks at something
    * else: it lets go of the printer by itself, and stopping it would waste a sticker.
-   * Only when the page closes, or the phone puts it to sleep, it can't go on.
+   * Only when the page closes, it can't go on. A page that the phone puts to sleep stays
+   * connected and goes on later: the printer would keep waiting for the rest.
    */
   private letGoWhenGuestLeaves(): void {
     EventDispatcher.getInstance().addEventListener(
@@ -72,7 +73,6 @@ class Stage3 extends KTUComponent {
         this.printer.stopTrying("stoppedWhenHidden");
       }
     });
-    document.addEventListener("freeze", () => this.printer.abandon());
     window.addEventListener("pagehide", () => this.printer.abandon());
   }
 
@@ -277,13 +277,15 @@ class Stage3 extends KTUComponent {
       const picture = drawPicture(layout, (canvas) =>
         readPixels(copyCanvas(canvas)),
       );
-      await this.printer.printPicture(picture, layout.top);
+      try {
+        await this.printer.printPicture(picture, layout.top);
+      } finally {
+        executeCommand(new FireErrorMessageCommand(this.printer.getLog()));
+      }
     } catch (error) {
       console.error("Print error:", error);
-      if (error instanceof PrinterError) {
-        // The status has the words for guests; this is to find out what happened.
-        executeCommand(new FireErrorMessageCommand(error.message));
-      } else {
+      // The status has the words for those of the printer.
+      if (!(error instanceof PrinterError)) {
         this.say("Something went wrong. Try to print again.");
       }
     } finally {

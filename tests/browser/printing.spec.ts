@@ -55,6 +55,7 @@ async function printsAgain(app: Fomeprint): Promise<void> {
     bluetooth.printer.isOutOfPaper = false;
     bluetooth.printer.printMs = 0;
     bluetooth.printer.loseConnection = null;
+    bluetooth.printer.switchOffAndOn(); // it can be waiting for the rest of a picture
     bluetooth.printer.writes.length = 0;
   });
   await app.button("Print").click();
@@ -369,7 +370,7 @@ for (const when of ["between", "during"] as const) {
     }, when);
     await app.button("Print").click();
     await expect(app.status).toHaveText(
-      "Lost the printer. Check your sticker, then print again.",
+      "Lost the printer. If it waits for data, switch it off and on.",
     );
     await app.keepScreenshot("message-lost");
     expect(await isConnected(page)).toBe(false);
@@ -403,6 +404,46 @@ test("the phone lets go as soon as the paper is out, and not before", async ({
   expect(await isConnected(page)).toBe(true);
   await isPrinted(app);
   expect(await countStickers(page)).toBe(1); // letting go earlier loses it
+});
+
+test("three prints in a row, with a printer that says it stopped: all are whole, and the log has it", async ({
+  app,
+  page,
+}) => {
+  await openWithPhoto(app);
+  await page.evaluate(() => {
+    const { printer } = window.pretendBluetooth;
+    printer.printMs = 1000;
+    printer.onWrite = () => {
+      if (printer.writes.length % 152 === 100) printer.say(0xff01, [0x1a, 0x0b, 0xb8]);
+    };
+  });
+  for (let sticker = 1; sticker <= 3; sticker++) {
+    await app.button("Print").click();
+    await expect(app.log).toContainText(`Print ${sticker}: 392 rows`, {
+      timeout: 60_000,
+    });
+    await expect(app.status).toHaveText("Printed. Take your sticker!");
+    expect(await countStickers(page)).toBe(sticker);
+  }
+  await expect(app.log).toContainText("sending with response");
+  await expect(app.log).toContainText("Pieces: 147 of 147 sent, 0 confirmed");
+  await expect(app.log).toContainText("ff01: 1a 0b b8 at");
+  await app.log.locator(".error-message").last().scrollIntoViewIfNeeded();
+  await app.keepScreenshot("log-of-prints");
+});
+
+test("a page that the phone puts to sleep goes on with its print later", async ({
+  app,
+  page,
+}) => {
+  await openWithPhoto(app);
+  await app.button("Print").click();
+  await expect(app.status).toContainText("Printing");
+  await page.evaluate(() => document.dispatchEvent(new Event("freeze")));
+  expect(await isConnected(page)).toBe(true);
+  await isPrinted(app);
+  expect(await countStickers(page)).toBe(1);
 });
 
 test("going back stops trying, but not a print", async ({ app, page }) => {
@@ -531,6 +572,7 @@ for (const viewport of [
       await fits("lost");
       await page.evaluate(() => {
         window.pretendBluetooth.printer.loseConnection = null;
+        window.pretendBluetooth.printer.switchOffAndOn();
       });
 
       await change(page, { isOutOfPaper: true });
@@ -544,7 +586,7 @@ for (const viewport of [
       await app.button("Print").click();
       await expect(app.status).toContainText("Printing");
       await fits("printing");
-      await expect(app.status).toContainText("Sent.", { timeout: 60_000 });
+      await expect(app.status).toContainText("Sent, but", { timeout: 60_000 });
       await fits("sent");
     });
   });

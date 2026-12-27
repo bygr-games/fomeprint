@@ -32,13 +32,17 @@ describe("a whole print", () => {
     ]);
   });
 
-  for (const { name, picture, printer, sha256 } of WHOLE_PRINT_CASES) {
+  for (const { name, picture, printer, hashedAs, sha256 } of WHOLE_PRINT_CASES) {
     test(`is the same as before: ${name}`, async () => {
       const { print, transcript } = await choosePretendPrinter(printer);
       await print(picture);
       const hash = await crypto.subtle.digest(
         "SHA-256",
-        new TextEncoder().encode(transcript.join("\n")),
+        new TextEncoder().encode(
+          transcript
+            .map((line) => (hashedAs ? line.replace(/^write/, hashedAs) : line))
+            .join("\n"),
+        ),
       );
       expect(new Uint8Array(hash).toHex()).toBe(sha256);
     });
