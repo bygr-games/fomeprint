@@ -10,11 +10,13 @@ import { SetFomeprintStageCommand } from "../../commands/fomeprint/set_fomeprint
 import { CreateStickerVideoLayerCommand } from "../../commands/layers/create_sticker_video_layer_command";
 import { DeleteLayerCommand } from "../../commands/layers/delete_layer_command";
 import { IconClose, IconNext, IconPlus, IconTrash } from "../../helpers/icons";
+import { readPicture } from "../../managers/picture_loader";
 import { isSticker } from "../../helpers/sticker_helper";
 import {
   addUploadedSticker,
   getSelectedCategory,
   removeUploadedSticker,
+  setStickerFileMessage,
   setStickerMessage,
   uploadedCategoryId,
   uploadedCategoryLabel,
@@ -29,7 +31,7 @@ class Stage2 extends KTUComponent {
   constructor(props: { binding?: string }) {
     const baseBinding = props.binding ?? "fomeprint.stage";
     super({
-      binding: `${baseBinding},activeThingId,editorScene.layers,fomeprint.stickerMessage`,
+      binding: `${baseBinding},activeThingId,editorScene.layers,fomeprint.stickerMessage,fomeprint.stickerFileMessage`,
     });
   }
 
@@ -150,7 +152,7 @@ class Stage2 extends KTUComponent {
               No assets in {selectedCategory.label}.
             </div>
           )}
-          {this.isStickersMenuOpen && this.renderMessage()}
+          {this.isStickersMenuOpen && this.renderMessages()}
           <div class="stickers-upload-row">
             <label class="stickers-upload-label" for="sticker-upload-input">
               Upload sticker image
@@ -164,7 +166,7 @@ class Stage2 extends KTUComponent {
           </div>
         </div>
         {/* The open menu covers this place. */}
-        {!this.isStickersMenuOpen && this.renderMessage()}
+        {!this.isStickersMenuOpen && this.renderMessages()}
         {this.pendingRemoveAssetPath && (
           <div class="stage2-confirm-overlay" role="dialog" aria-modal="true">
             <div class="stage2-confirm-modal">
@@ -195,11 +197,17 @@ class Stage2 extends KTUComponent {
     );
   }
 
-  private renderMessage(): Element | null {
-    const message = this.bindingData["fomeprint.stickerMessage"];
+  private renderMessages(): Element | null {
+    const messages = [
+      this.bindingData["fomeprint.stickerFileMessage"],
+      this.bindingData["fomeprint.stickerMessage"],
+    ].filter(Boolean);
+    if (messages.length === 0) {
+      return null;
+    }
     return (
-      message && (
-        <div class="stage3-messages">
+      <div class="stage3-messages">
+        {messages.map((message) => (
           <div class="stage3-status">
             <span
               class="stage3-status-dot stage3-status-warn"
@@ -209,14 +217,15 @@ class Stage2 extends KTUComponent {
               {message}
             </span>
           </div>
-        </div>
-      )
+        ))}
+      </div>
     );
   }
 
   private toggleStickersMenu() {
     this.isStickersMenuOpen = !this.isStickersMenuOpen;
     setStickerMessage("");
+    setStickerFileMessage("");
     this.reRender();
   }
 
@@ -259,53 +268,58 @@ class Stage2 extends KTUComponent {
     }
 
     executeCommand(new CreateStickerVideoLayerCommand(assetPath));
+    setStickerFileMessage("");
   }
 
   private onStickerUploadChange(event: Event) {
     const input = event.target as HTMLInputElement | null;
     const file = input?.files?.[0];
-    if (!file) {
+    if (!input || !file) {
       return;
     }
 
-    if (!file.type.startsWith("image/")) {
-      executeCommand(
-        new FireErrorMessageCommand("Selected file is not an image."),
+    // So that the same file can be chosen again.
+    input.value = "";
+    void this.addStickerFrom(file);
+  }
+
+  private async addStickerFrom(file: File): Promise<void> {
+    // Without a kind it can still be a picture, such as HEIC on some computers.
+    if (file.type && !file.type.startsWith("image/")) {
+      this.refuseFile(
+        "Selected file is not an image.",
+        "This file isn't a picture. Please choose another one.",
       );
-      if (input) {
-        input.value = "";
-      }
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result;
-      if (typeof result !== "string" || !result) {
-        executeCommand(
-          new FireErrorMessageCommand("Could not read the selected image."),
-        );
-        return;
-      }
-
-      addUploadedSticker(result);
-      DataStore.getInstance().setStore(
-        "fomeprint.store.selectedCategory",
-        uploadedCategoryId,
+    let picture: string;
+    try {
+      picture = await readPicture(file);
+    } catch (error) {
+      console.error("Could not read the picture:", error);
+      this.refuseFile(
+        "Could not read the selected image.",
+        "This file can't be used as a sticker. Please choose another picture.",
       );
-      this.createStickerLayer(result);
-    };
+      return;
+    }
+    if (this.currentStage() !== 2) {
+      return; // The guest didn't wait for it.
+    }
 
-    reader.onerror = () => {
-      executeCommand(
-        new FireErrorMessageCommand("Could not read the selected image."),
-      );
-    };
+    addUploadedSticker(picture);
+    DataStore.getInstance().setStore(
+      "fomeprint.store.selectedCategory",
+      uploadedCategoryId,
+    );
+    this.createStickerLayer(picture);
+  }
 
-    reader.readAsDataURL(file);
-
-    if (input) {
-      input.value = "";
+  private refuseFile(logMessage: string, guestMessage: string) {
+    executeCommand(new FireErrorMessageCommand(logMessage));
+    if (this.currentStage() === 2) {
+      setStickerFileMessage(guestMessage);
     }
   }
 

@@ -25,6 +25,18 @@ export async function loadPicture(address: string): Promise<void> {
   }
 }
 
+/** Reads and loads a picture from a file. Throws if it can't be shown. */
+export async function readPicture(file: File): Promise<string> {
+  const address = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+  await loadPicture(address);
+  return address;
+}
+
 type PictureLayerState = LayerState & { imageHash?: string };
 type RuntimeLayer = { id: number; mainSprite?: { texture?: Texture } };
 

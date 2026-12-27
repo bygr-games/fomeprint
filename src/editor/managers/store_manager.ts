@@ -263,6 +263,13 @@ const saveUploadedStickersToStorage = (uploadedAssets: string[]): string[] => {
 export const setStickerMessage = (message: string) =>
   DataStore.getInstance().setStore("fomeprint.stickerMessage", message);
 
+/**
+ * About a file that can't be a sticker; empty for none. Apart from the other message,
+ * which stays true when a next file is refused.
+ */
+export const setStickerFileMessage = (message: string) =>
+  DataStore.getInstance().setStore("fomeprint.stickerFileMessage", message);
+
 export const addUploadedSticker = (assetPath: string) => {
   const deduped = [
     assetPath,

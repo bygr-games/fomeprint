@@ -123,3 +123,99 @@ test("a full storage is said where the guest sees it", async ({ app }) => {
   await app.button("Stickers").click();
   await expect(app.status).toBeHidden();
 });
+
+test("a file that can't be a sticker is said where the guest sees it", async ({
+  app,
+  page,
+}) => {
+  await app.open();
+  await app.takePhoto();
+  await app.button("Stickers").click();
+  await app.button("Uploaded").click();
+
+  const files = [
+    ["a text", "text/plain", "This file isn't a picture."],
+    ["a damaged picture", "image/png", "This file can't be used as a sticker."],
+    ["HEIC", "image/heic", "This file can't be used as a sticker."],
+  ];
+  for (const [what, mimeType, message] of files) {
+    await test.step(what, async () => {
+      // Twice: the same file can be chosen again.
+      for (const time of [1, 2]) {
+        await app.chooseSticker({
+          name: "file",
+          mimeType,
+          buffer: Buffer.from("not a picture"),
+        });
+        await expect(app.status).toContainText(message);
+        await expect(app.status).toBeInViewport({ ratio: 1 });
+        await app.status.click({ trial: true }); // nothing covers it
+        await expect(page.getByLabel("Upload sticker image")).toBeInViewport({
+          ratio: 1,
+        });
+        if (time === 1) {
+          await app.keepScreenshot(`sticker-refused-${what.replaceAll(" ", "-")}`);
+          // The message goes away, so that the next one is a new one.
+          await app.button("Close sticker store").click();
+          await expect(app.status).toBeHidden();
+          await app.button("Stickers").click();
+        }
+      }
+      await expect(app.button("Uploaded 1")).toBeHidden();
+      await expect(app.button("Delete sticker")).toBeDisabled();
+      expect(
+        await page.evaluate(() =>
+          localStorage.getItem("fomeprint.uploadedStickers"),
+        ),
+      ).toBeNull();
+    });
+  }
+
+  // HEIC on a computer that doesn't know it; Playwright always gives a kind.
+  await app.button("Close sticker store").click();
+  await app.button("Stickers").click();
+  await page
+    .getByLabel("Upload sticker image")
+    .evaluate((input: HTMLInputElement) => {
+      const chosen = new DataTransfer();
+      chosen.items.add(new File(["not a picture"], "photo.heic"));
+      input.files = chosen.files;
+      input.dispatchEvent(new Event("change"));
+    });
+  await expect(app.status).toContainText("can't be used as a sticker");
+
+  await app.uploadSticker();
+  await expect(app.button("Uploaded 1")).toBeVisible();
+  await expect(app.button("Delete sticker")).toBeEnabled();
+  await expect(app.status).toBeHidden();
+});
+
+test("a refused file leaves the message about the full storage", async ({
+  app,
+}) => {
+  await app.open();
+  await app.takePhoto();
+  await app.fillStorage();
+  await app.button("Stickers").click();
+  await app.uploadSticker();
+  const full = app.status.filter({ hasText: "the storage is full" });
+  await expect(full).toBeVisible();
+
+  await app.chooseSticker({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Buy milk"),
+  });
+  const refused = app.status.filter({ hasText: "This file isn't a picture." });
+  for (const message of [refused, full]) {
+    await expect(message).toBeInViewport({ ratio: 1 });
+    await message.click({ trial: true }); // nothing covers it
+  }
+  await app.keepScreenshot("sticker-refused-and-not-saved");
+
+  // One of the app's own stickers: only the refused file is over.
+  await app.button("Accesories").click();
+  await app.button("Accesories 5").click();
+  await expect(refused).toBeHidden();
+  await expect(full).toBeVisible();
+});

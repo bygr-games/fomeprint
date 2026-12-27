@@ -11,4 +11,5 @@ const MESSAGE_OF_STAGE: Record<number, string> = {
 export function tellGuest(message: string): void {
   const store = DataStore.getInstance();
   store.setStore(MESSAGE_OF_STAGE[store.getStore("fomeprint.stage")], message);
+  store.setStore("fomeprint.stickerFileMessage", "");
 }

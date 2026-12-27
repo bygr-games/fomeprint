@@ -222,9 +222,14 @@ export class Fomeprint {
 
   /** Chooses a picture of the guest's own as a sticker. */
   async uploadSticker(): Promise<void> {
-    await this.page
-      .getByLabel("Upload sticker image")
-      .setInputFiles("public/assets/symbols/symbol-1.svg");
+    await this.chooseSticker("public/assets/symbols/symbol-1.svg");
+  }
+
+  /** Chooses any file as a sticker. */
+  async chooseSticker(
+    file: Parameters<Locator["setInputFiles"]>[0],
+  ): Promise<void> {
+    await this.page.getByLabel("Upload sticker image").setInputFiles(file);
   }
 
   /** Chooses a file with the button at the top. */

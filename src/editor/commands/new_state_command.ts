@@ -127,6 +127,7 @@ export class NewStateCommand implements ICommand {
     DataStore.getInstance().setStore("fomeprint.photographedLayerId", null);
     DataStore.getInstance().setStore("fomeprint.photoMessage", "");
     DataStore.getInstance().setStore("fomeprint.stickerMessage", "");
+    DataStore.getInstance().setStore("fomeprint.stickerFileMessage", "");
     DataStore.getInstance().setStore("fomeprint.printMessage", "");
 
     DataStore.getInstance().setStore(

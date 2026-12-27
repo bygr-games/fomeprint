@@ -7,21 +7,13 @@ import { FireErrorMessageCommand } from "../commands/fomeprint/fire_error_messag
 import { IconOpenFile, IconReset } from "../helpers/icons";
 import { CreateStickerVideoLayerCommand } from "../commands/layers/create_sticker_video_layer_command";
 import { RemoveCameraLayerCommand } from "../commands/layers/remove_camera_layer_command";
-import { loadPicture } from "../managers/picture_loader";
+import { loadPicture, readPicture } from "../managers/picture_loader";
 import { tellGuest } from "../helpers/guest_message";
 import { isPictureItself, readSavedScene } from "../helpers/saved_scene";
 import {
   addUploadedSticker,
   uploadedCategoryId,
 } from "../managers/store_manager";
-
-const readAsAddress = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
 
 class TopUI extends KTUComponent {
   private lastOpening = 0;
@@ -162,8 +154,7 @@ class TopUI extends KTUComponent {
   }
 
   private async prepareImage(file: File): Promise<() => void> {
-    const content = await readAsAddress(file);
-    await loadPicture(content);
+    const content = await readPicture(file);
 
     return () => {
       addUploadedSticker(content);
