@@ -1,8 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  fitToPrinterWidth,
-  pictureToDots,
-} from "../../src/editor/printing/picture_to_dots";
+import { pictureToDots } from "../../src/editor/printing/picture_to_dots";
 import {
   BLACK,
   TRANSPARENT,
@@ -61,13 +58,21 @@ describe("picture to dots", () => {
   });
 });
 
-describe("size on the printer", () => {
-  test("a picture is scaled to the printer's width and keeps its shape", () => {
-    expect(fitToPrinterWidth(768, 500, 48)).toEqual({ width: 384, height: 250 });
-    expect(fitToPrinterWidth(100, 100, 72)).toEqual({ width: 576, height: 576 });
+describe("the place on the paper", () => {
+  test("a narrow picture is in the middle of the printer's width", () => {
+    const dots = pictureToDots(plain(16, 1, BLACK), { printerWidth: 48 });
+    expect(dots.widthBytes).toBe(6);
+    expect([...dots.data]).toEqual([0, 0, 0xff, 0xff, 0, 0]);
   });
 
-  test("a very flat picture is still one line high", () => {
-    expect(fitToPrinterWidth(2000, 1, 48)).toEqual({ width: 384, height: 1 });
+  test("also when that isn't at the start of a byte", () => {
+    const dots = pictureToDots(plain(8, 1, BLACK), { printerWidth: 16 });
+    expect([...dots.data]).toEqual([0x0f, 0xf0]);
+  });
+
+  test("white rows go above it", () => {
+    const dots = pictureToDots(checkerboard(8, 2, 1), { whiteRowsAbove: 3 });
+    expect(dots.heightLines).toBe(5);
+    expect([...dots.data]).toEqual([0, 0, 0, 0xaa, 0x55]);
   });
 });

@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { PAPER_SIZES } from "../../src/editor/helpers/paper_helper";
 import { BLACK, WHITE, noise, picture, plain } from "./known_pictures";
 import { connectToPretendPrinter } from "./print_on_pretend_printer";
 import { WHOLE_PRINT_CASES } from "./whole_print_cases";
@@ -33,10 +32,10 @@ describe("a whole print", () => {
     ]);
   });
 
-  for (const { name, canvas, printer, sha256 } of WHOLE_PRINT_CASES) {
+  for (const { name, picture, printer, sha256 } of WHOLE_PRINT_CASES) {
     test(`is the same as before: ${name}`, async () => {
       const { print, transcript } = await connectToPretendPrinter(printer);
-      await print(canvas);
+      await print(picture);
       const hash = await crypto.subtle.digest(
         "SHA-256",
         new TextEncoder().encode(transcript.join("\n")),
@@ -107,49 +106,6 @@ describe("a connection lost halfway", () => {
     );
     expect(pretend.writes.length).toBe(0);
   });
-});
-
-// Known bugs. When one is fixed, its test starts to pass and the run says so:
-// change `test.failing` to `test`.
-
-describe("the print has the right size for its paper", () => {
-  const DOTS_PER_MM = 8;
-  const M110_WIDTH_DOTS = 384; // 48 mm; wider paper keeps white edges
-
-  for (const paper of PAPER_SIZES) {
-    test.failing(paper.label, async () => {
-      const { print, pretend } = await connectToPretendPrinter();
-      await print(plain(paper.widthMm * 10, paper.heightMm * 10, BLACK));
-
-      expect(sizeOfBlack(pretend.bytes)).toEqual({
-        width: Math.min(paper.widthMm * DOTS_PER_MM, M110_WIDTH_DOTS),
-        height: paper.heightMm * DOTS_PER_MM,
-      });
-    });
-  }
-
-  /** How many dots the black part of a print is wide and high. */
-  function sizeOfBlack(bytes: number[]): { width: number; height: number } {
-    const header = bytes.findIndex((_, i) =>
-      RASTER_HEADER.every((byte, j) => bytes[i + j] === byte),
-    );
-    const [wLow, wHigh, hLow, hHigh] = bytes.slice(header + 4, header + 8);
-    const widthBytes = wLow + wHigh * 256;
-    const heightLines = hLow + hHigh * 256;
-
-    const columns = new Set<number>();
-    const lines = new Set<number>();
-    for (let y = 0; y < heightLines; y++) {
-      for (let x = 0; x < widthBytes * 8; x++) {
-        const byte = bytes[header + 8 + y * widthBytes + (x >> 3)];
-        if (byte & (0x80 >> (x & 7))) {
-          columns.add(x);
-          lines.add(y);
-        }
-      }
-    }
-    return { width: columns.size, height: lines.size };
-  }
 });
 
 describe("the M110 gets its own commands", () => {

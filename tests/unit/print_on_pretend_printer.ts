@@ -7,7 +7,6 @@ import {
   PretendPrinter,
   type PretendPrinterOptions,
 } from "../pretend_printer";
-import { scale } from "./known_pictures";
 
 /** The real printer class, connected to a pretend printer. Waiting takes no time. */
 export async function connectToPretendPrinter(options?: PretendPrinterOptions) {
@@ -23,8 +22,6 @@ export async function connectToPretendPrinter(options?: PretendPrinterOptions) {
     wait: async (ms) => {
       transcript.push(`wait ${ms}`);
     },
-    canvasToPicture: (canvas, width, height) =>
-      scale(canvas as unknown as Picture, width, height),
   });
 
   const statuses: PhomemoPrinterStatus[] = [];
@@ -40,9 +37,8 @@ export async function connectToPretendPrinter(options?: PretendPrinterOptions) {
     transcript,
     statuses,
     connect,
-    /** Prints the picture as if it were the canvas on the screen. */
-    print: (canvas: Picture) =>
-      printer.printCanvas(canvas as unknown as HTMLCanvasElement),
+    print: (picture: Picture, whiteRowsAbove = 0) =>
+      printer.printPicture(picture, whiteRowsAbove),
   };
 }
 

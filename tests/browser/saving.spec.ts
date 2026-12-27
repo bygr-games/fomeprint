@@ -49,6 +49,20 @@ test("download gives the picture as it was on the screen", async ({ app }) => {
 
   expect(picture.suggestedFilename()).toMatch(/^fomeprint-\d{8}-\d{6}\.png$/);
   expectLight((await readPicture(picture)).light(), DISC);
+
+  // Every dot is a square of 3 x 3 pixels.
+  const { data, info } = await sharp(await picture.path())
+    .greyscale()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  expect([info.width, info.height]).toEqual([1152, 1152]);
+  const onScreen = await app.dots();
+  const wrong = data.findIndex((shade, i) => {
+    const [x, y] = [i % 1152, Math.floor(i / 1152)];
+    const isBlack = onScreen[Math.floor(y / 3)][Math.floor(x / 3)] === "#";
+    return shade !== (isBlack ? 0 : 255);
+  });
+  expect(wrong).toBe(-1);
 });
 
 test("a saved scene opens again", async ({ app, page }) => {
@@ -81,19 +95,19 @@ test("the paper menu keeps showing the chosen paper", async ({
 }) => {
   await app.open();
   await app.paper.selectOption("50x80mm");
-  await hasPaper(app, "50x80", 50 / 80);
+  await hasPaper(app, "50x80", 48 / 78);
 
   // Draws the settings again.
   await page.locator('label[class="extra-settings-switch"]').click();
   await expect(page.locator("#dither-threshold-toggle")).toBeChecked();
-  await hasPaper(app, "50x80", 50 / 80);
+  await hasPaper(app, "50x80", 48 / 78);
 });
 
 const SQUARE = { paper: "50x50", shape: 1, disc: DISC };
 const ROUND = { paper: "50mm Round", shape: 1, disc: DISC };
 const OBLONG = {
   paper: "50x30",
-  shape: 50 / 30,
+  shape: 48 / 28, // without the white edge
   // The photo keeps its shape and loses some of its top and bottom.
   disc: { x: 0.69, y: 0.25, width: 0.19, height: 0.31 },
 };
@@ -147,7 +161,7 @@ test("the picture has the shape of the remembered paper from the start", async (
 }) => {
   await app.open();
   await app.paper.selectOption("50x30mm");
-  await hasPaper(app, "50x30", 50 / 30);
+  await hasPaper(app, "50x30", 48 / 28);
 
   await page.addInitScript(() => {
     const shapes: number[] = [];
@@ -164,7 +178,7 @@ test("the picture has the shape of the remembered paper from the start", async (
     });
   });
   await page.reload();
-  await hasPaper(app, "50x30", 50 / 30);
+  await hasPaper(app, "50x30", 48 / 28);
   const shapes: number[] = await page.evaluate(() =>
     Reflect.get(window, "shapes"),
   );

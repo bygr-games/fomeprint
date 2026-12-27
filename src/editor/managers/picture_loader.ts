@@ -1,5 +1,5 @@
 import { DataStore, type LayerState } from "fra.ktu.red-component";
-import { Assets, Texture, type Application } from "pixi.js";
+import { Assets, Texture } from "pixi.js";
 
 /** After this long a picture counts as one that will never come. */
 const LONGEST_LOAD_MS = 10_000;
@@ -60,11 +60,4 @@ export async function waitForPictures(): Promise<PictureLayerState[]> {
   // The component gets the picture at the same time, and then puts it in its layer.
   await new Promise((resolve) => setTimeout(resolve, 0));
   return getLayersWithoutPicture();
-}
-
-/** Draws now what would be drawn at the next frame, so that the canvas can be read. */
-export function drawNow(): void {
-  const application: Application | undefined =
-    DataStore.getInstance().getStore("application");
-  application?.ticker.update();
 }

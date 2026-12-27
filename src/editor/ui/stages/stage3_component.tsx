@@ -5,6 +5,10 @@ import {
   type PhomemoPrinterStatus,
 } from "../../printing/phomemo_bluetooth_printer";
 import { isM110 } from "../../printing/dots_to_bytes";
+import { copyCanvas, readPixels } from "../../printing/copy_canvas";
+import { layOutPaper } from "../../printing/paper_layout";
+import { getChosenPaper } from "../../helpers/paper_choice";
+import { drawPicture } from "../../managers/picture_drawer";
 import { executeCommand } from "../../../ktu/helpers/commands_manager";
 import { IconBack, IconDownload, IconPrint } from "../../helpers/icons";
 import { SetFomeprintStageCommand } from "../../commands/fomeprint/set_fomeprint_stage_command";
@@ -13,10 +17,12 @@ import { DeleteLayerCommand } from "../../commands/layers/delete_layer_command";
 import { tellGuest } from "../../helpers/guest_message";
 import { isSticker } from "../../helpers/sticker_helper";
 import {
-  drawNow,
   getLayersWithoutPicture,
   waitForPictures,
 } from "../../managers/picture_loader";
+
+/** A downloaded picture is at least this many pixels wide. */
+const DOWNLOAD_WIDTH = 1000;
 
 class Stage3 extends KTUComponent {
   private readonly printer = getPhomemoBluetoothPrinter();
@@ -26,7 +32,7 @@ class Stage3 extends KTUComponent {
   constructor(props: { binding?: string }) {
     const baseBinding = props.binding ?? "fomeprint.stage";
     super({
-      binding: `${baseBinding},fomeprint.paperSize,fomeprint.paperAspectRatio,fomeprint.printMessage`,
+      binding: `${baseBinding},fomeprint.printMessage`,
     });
     this.printerStatus = this.printer.getStatus();
     this.printer.subscribe((status) => {
@@ -43,8 +49,6 @@ class Stage3 extends KTUComponent {
   defaultBinding(): Record<string, any> {
     return {
       "fomeprint.stage": 1,
-      "fomeprint.paperSize": "50x50",
-      "fomeprint.paperAspectRatio": 1,
     };
   }
 
@@ -243,22 +247,12 @@ class Stage3 extends KTUComponent {
       return;
     }
 
-    const canvas = document.querySelector(
-      "#canvasContainer canvas",
-    ) as HTMLCanvasElement | null;
-
-    if (!canvas) {
-      this.printerStatus = {
-        ...this.printerStatus,
-        message: "Could not find preview canvas to print.",
-      };
-      this.reRender();
-      return;
-    }
-
     try {
-      drawNow();
-      await this.printer.printCanvas(canvas);
+      const layout = layOutPaper(getChosenPaper(), this.printer.getWidthDots());
+      const picture = drawPicture(layout, (canvas) =>
+        readPixels(copyCanvas(canvas)),
+      );
+      await this.printer.printPicture(picture, layout.top);
       void this.disconnectAfterPrintSettles();
     } catch (error) {
       const message =
@@ -311,23 +305,13 @@ class Stage3 extends KTUComponent {
   }
 
   private download(): void {
-    const canvas = document.querySelector(
-      "#canvasContainer canvas",
-    ) as HTMLCanvasElement | null;
-
-    if (!canvas) {
-      this.printerStatus = {
-        ...this.printerStatus,
-        message: "Could not find preview canvas to download.",
-      };
-      this.reRender();
-      return;
-    }
-
     const fileNameBase = this.buildDownloadFileNameBase();
     this.downloadEditorSceneState(fileNameBase);
 
-    drawNow();
+    // As it is printed, but large enough to look at elsewhere.
+    const canvas = drawPicture(layOutPaper(getChosenPaper()), (canvas) =>
+      copyCanvas(canvas, Math.ceil(DOWNLOAD_WIDTH / canvas.width)),
+    );
     canvas.toBlob((blob) => {
       if (blob) {
         this.downloadBlob(blob, `${fileNameBase}.png`);

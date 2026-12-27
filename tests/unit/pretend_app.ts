@@ -12,6 +12,7 @@ export class PretendApp {
     localStorage: new PretendStorage(),
     innerWidth: 390,
     innerHeight: 844,
+    devicePixelRatio: 3,
     document: { getElementById: () => null },
   };
 

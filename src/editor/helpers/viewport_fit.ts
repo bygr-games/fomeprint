@@ -1,9 +1,4 @@
-export type ViewportFittedSize = {
-  width: number;
-  height: number;
-};
-
-/** How high the picture may be: the style sheet leaves room for the buttons. */
+/** How high the paper may be: the style sheet leaves room for the buttons. */
 function getMaxHeight(): number {
   const container = window.document.getElementById("canvasContainer");
   const maxHeight = container
@@ -14,23 +9,16 @@ function getMaxHeight(): number {
     : window.innerHeight;
 }
 
-export function getViewportFittedSize(aspectRatio: number): ViewportFittedSize {
-  const safeAspectRatio =
-    Number.isFinite(aspectRatio) && aspectRatio > 0 ? aspectRatio : 1;
+/** The dots are all equally large if the paper may be this much smaller for it. */
+const SMALLEST_SHARE = 0.9;
 
-  const viewportWidth = Math.max(1, window.innerWidth);
-  const maxHeight = Math.max(1, getMaxHeight());
-
-  let width = viewportWidth;
-  let height = Math.round(width / safeAspectRatio);
-
-  if (height > maxHeight) {
-    height = maxHeight;
-    width = Math.round(height * safeAspectRatio);
-  }
-
-  return {
-    width: Math.max(1, width),
-    height: Math.max(1, height),
-  };
+/** How large a dot is on the screen, in CSS pixels, for paper of this many dots. */
+export function getDotSizeOnScreen(width: number, height: number): number {
+  const largest = Math.min(
+    Math.max(1, window.innerWidth) / width,
+    Math.max(1, getMaxHeight()) / height,
+  );
+  const pixelsPerCssPixel = window.devicePixelRatio || 1;
+  const even = Math.floor(largest * pixelsPerCssPixel) / pixelsPerCssPixel;
+  return even >= largest * SMALLEST_SHARE ? even : largest;
 }

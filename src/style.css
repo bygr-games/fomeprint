@@ -127,16 +127,55 @@ textarea {
   display: block;
 }
 
+/* The paper. PaperPreview sets its size, and the place of the picture on it. */
 #canvasContainer {
-  text-align: center;
-  width: 100%;
+  position: relative;
+  overflow: hidden;
   margin-inline: auto;
+  background-color: #fff;
+}
+
+#canvasContainer canvas,
+.picture-cover {
+  position: absolute;
+  left: var(--picture-left);
+  top: var(--picture-top);
+  width: var(--picture-width);
+  height: var(--picture-height);
+}
+
+#canvasContainer.is-crisp canvas {
+  image-rendering: pixelated;
+}
+
+.picture-cover {
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#canvasContainer.is-round {
+  background: none;
+}
+
+/* Dims what is outside a round sticker. */
+#canvasContainer.is-round .picture-cover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 100vmax
+    color-mix(in srgb, var(--third-color-darker) 85%, transparent);
+}
+
+.selection-box {
+  position: absolute;
+  border: 2px solid var(--third-color);
+  outline: 1px solid #000;
 }
 
 /*
- * On a computer the picture leaves room for the bars above and below it; see
- * getViewportFittedSize. On phones it stays as large as the screen allows: a smaller
- * picture has fewer dots, also on paper.
+ * On a computer the paper leaves room for the bars above and below it; see
+ * getDotSizeOnScreen. On phones it is as large as the screen allows.
  */
 @media (min-width: 640px) and (min-height: 480px) {
   #canvasContainer {

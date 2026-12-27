@@ -1,6 +1,7 @@
 import { DataStore } from "fra.ktu.red-component";
 import { executeCommand } from "../../ktu/helpers/commands_manager";
-import { UpdateEditorSceneSizeForAspectRatioCommand } from "../commands/fomeprint/update_editor_scene_size_for_aspect_ratio_command";
+import { SetSceneSizeCommand } from "../commands/fomeprint/set_scene_size_command";
+import { layOutPaper } from "../printing/paper_layout";
 import { PAPER_SIZES, type PaperSizeOption } from "./paper_helper";
 import { readSaved, save } from "./saved_data";
 
@@ -17,14 +18,16 @@ function readRememberedPaper(): PaperSizeOption {
   );
 }
 
-/** Goes before the first scene, which gets the shape of this paper. */
+/** Goes before the first scene, which gets the size of this paper. */
 export function startWithRememberedPaper(): void {
-  const paper = readRememberedPaper();
-  DataStore.getInstance().setStore("fomeprint.paperSize", paper.value);
   DataStore.getInstance().setStore(
-    "fomeprint.paperAspectRatio",
-    paper.aspectRatio,
+    "fomeprint.paperSize",
+    readRememberedPaper().value,
   );
+}
+
+export function getChosenPaper(): PaperSizeOption {
+  return findPaper(DataStore.getInstance().getStore("fomeprint.paperSize"))!;
 }
 
 export function choosePaper(value: string): void {
@@ -35,9 +38,8 @@ export function choosePaper(value: string): void {
 
   DataStore.getInstance().setStore("fomeprint.paperSize", selected.value);
 
-  executeCommand(
-    new UpdateEditorSceneSizeForAspectRatioCommand(selected.aspectRatio),
-  );
+  const { width, height } = layOutPaper(selected);
+  executeCommand(new SetSceneSizeCommand(width, height));
 
   save(
     PAPER_SIZE_STORAGE_KEY,

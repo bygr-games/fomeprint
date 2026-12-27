@@ -5,7 +5,6 @@ import { NewStateCommand } from "../commands/new_state_command";
 import { SetFomeprintStageCommand } from "../commands/fomeprint/set_fomeprint_stage_command";
 import { FireErrorMessageCommand } from "../commands/fomeprint/fire_error_message_command";
 import { IconOpenFile, IconReset } from "../helpers/icons";
-import { UpdateEditorSceneSizeForAspectRatioCommand } from "../commands/fomeprint/update_editor_scene_size_for_aspect_ratio_command";
 import { CreateStickerVideoLayerCommand } from "../commands/layers/create_sticker_video_layer_command";
 import { RemoveCameraLayerCommand } from "../commands/layers/remove_camera_layer_command";
 import { loadPicture } from "../managers/picture_loader";
@@ -188,15 +187,7 @@ class TopUI extends KTUComponent {
     return () => {
       executeCommand(new NewStateCommand(scene));
       executeCommand(new SetFomeprintStageCommand(2));
-      this.fitCanvasToCurrentPaperAspectRatio();
     };
-  }
-
-  private fitCanvasToCurrentPaperAspectRatio() {
-    const aspectRatio = Number(
-      DataStore.getInstance().getStore("fomeprint.paperAspectRatio"),
-    );
-    executeCommand(new UpdateEditorSceneSizeForAspectRatioCommand(aspectRatio));
   }
 
   private promptResetState() {
@@ -232,7 +223,6 @@ class TopUI extends KTUComponent {
     this.resetCancelStage = null;
 
     executeCommand(new NewStateCommand());
-    this.fitCanvasToCurrentPaperAspectRatio();
     this.reRender();
   }
 }

@@ -18,20 +18,22 @@ export type Dots = {
 /** Pixels darker than this (0 to 255) become black dots. */
 const BLACK_BELOW = 150;
 
-/** The size a picture gets when it is scaled to the printer's full width. */
-export function fitToPrinterWidth(
-  pictureWidth: number,
-  pictureHeight: number,
-  printerWidthBytes: number,
-): { width: number; height: number } {
-  const width = printerWidthBytes * 8;
-  const scale = width / pictureWidth;
-  return { width, height: Math.max(1, Math.round(pictureHeight * scale)) };
-}
+/** Where the picture goes on the paper. */
+type Place = {
+  /** How many dots the printer has side by side; the picture goes in the middle. */
+  printerWidth?: number;
+  whiteRowsAbove?: number;
+};
 
-export function pictureToDots({ pixels, width, height }: Picture): Dots {
-  const widthBytes = Math.ceil(width / 8);
-  const data = new Uint8Array(widthBytes * height);
+/** Every pixel of the picture becomes one dot. */
+export function pictureToDots(
+  { pixels, width, height }: Picture,
+  { printerWidth = width, whiteRowsAbove = 0 }: Place = {},
+): Dots {
+  const widthBytes = Math.ceil(printerWidth / 8);
+  const heightLines = whiteRowsAbove + height;
+  const data = new Uint8Array(widthBytes * heightLines);
+  const left = Math.floor((printerWidth - width) / 2);
 
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -46,10 +48,12 @@ export function pictureToDots({ pixels, width, height }: Picture): Dots {
         (r * 0.299 + g * 0.587 + b * 0.114) * alpha + 255 * (1 - alpha);
 
       if (blended < BLACK_BELOW) {
-        data[y * widthBytes + (x >> 3)] |= 1 << (7 - (x & 7));
+        const column = left + x;
+        data[(whiteRowsAbove + y) * widthBytes + (column >> 3)] |=
+          1 << (7 - (column & 7));
       }
     }
   }
 
-  return { data, widthBytes, heightLines: height };
+  return { data, widthBytes, heightLines };
 }

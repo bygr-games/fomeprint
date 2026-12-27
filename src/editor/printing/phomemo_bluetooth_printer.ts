@@ -1,10 +1,9 @@
-import { canvasToPicture } from "./canvas_to_picture";
 import {
   dotsToPrintJob,
   getPrinterWidthBytes,
   type PrinterCommand,
 } from "./dots_to_bytes";
-import { fitToPrinterWidth, pictureToDots } from "./picture_to_dots";
+import { pictureToDots, type Picture } from "./picture_to_dots";
 
 type ConnectionState = "disconnected" | "connecting" | "connected";
 
@@ -43,7 +42,6 @@ function delay(ms: number): Promise<void> {
 /** What the printer needs from the browser; tests pass their own. */
 type PrinterSurroundings = {
   wait: (ms: number) => Promise<void>;
-  canvasToPicture: typeof canvasToPicture;
 };
 
 export class PhomemoBluetoothPrinter {
@@ -55,7 +53,6 @@ export class PhomemoBluetoothPrinter {
   private useWriteWithResponse = false;
 
   private readonly wait: PrinterSurroundings["wait"];
-  private readonly canvasToPicture: PrinterSurroundings["canvasToPicture"];
 
   private readonly listeners = new Set<StatusListener>();
 
@@ -82,7 +79,6 @@ export class PhomemoBluetoothPrinter {
 
   constructor(surroundings: Partial<PrinterSurroundings> = {}) {
     this.wait = surroundings.wait ?? delay;
-    this.canvasToPicture = surroundings.canvasToPicture ?? canvasToPicture;
   }
 
   subscribe(listener: StatusListener): () => void {
@@ -247,16 +243,23 @@ export class PhomemoBluetoothPrinter {
     });
   }
 
-  async printCanvas(canvas: HTMLCanvasElement): Promise<void> {
+  /** How many dots the connected printer has side by side. */
+  getWidthDots(): number {
+    return getPrinterWidthBytes(this.device?.name ?? "") * 8;
+  }
+
+  /** Prints every pixel as one dot. The printer starts at the label's top edge. */
+  async printPicture(picture: Picture, whiteRowsAbove: number): Promise<void> {
     if (!this.isConnected()) {
       throw new Error("Please connect to a Phomemo printer first.");
     }
 
     const deviceName = this.device?.name ?? "";
-    const widthBytes = getPrinterWidthBytes(deviceName);
-    const size = fitToPrinterWidth(canvas.width, canvas.height, widthBytes);
-    const picture = this.canvasToPicture(canvas, size.width, size.height);
-    const job = dotsToPrintJob(pictureToDots(picture), deviceName);
+    const dots = pictureToDots(picture, {
+      printerWidth: this.getWidthDots(),
+      whiteRowsAbove,
+    });
+    const job = dotsToPrintJob(dots, deviceName);
 
     this.setStatus({
       print: "printing",

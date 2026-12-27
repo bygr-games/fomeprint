@@ -18,6 +18,11 @@ test("add a sticker, move it, turn it and delete it", async ({ app }) => {
     expectLight(sticker, { x: 0.3, y: 0.7 });
     expect(sticker.width).toBeGreaterThan(2 * sticker.height);
   });
+  // The box around it goes along.
+  const box = (await app.page.locator(".selection-box").boundingBox())!;
+  const picture = (await app.canvas.boundingBox())!;
+  expect((box.x + box.width / 2 - picture.x) / picture.width).toBeCloseTo(0.3, 1);
+  expect((box.y + box.height / 2 - picture.y) / picture.height).toBeCloseTo(0.7, 1);
 
   await app.turnAQuarter({ x: 0.3, y: 0.7 });
   await app.sees((picture) => {

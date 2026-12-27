@@ -16,7 +16,8 @@ import { ExtraSettingsComponent } from "./ui/extra_settings";
 import { watchCamera } from "./managers/camera_manager";
 import { setupStore } from "./managers/store_manager";
 import { startWithRememberedPaper } from "./helpers/paper_choice";
-import { getViewportFittedSize } from "./helpers/viewport_fit";
+import { SetSceneSizeCommand } from "./commands/fomeprint/set_scene_size_command";
+import { PaperPreview } from "./ui/paper_preview";
 
 export class FomeprintEditor {
   canvasContainer: HTMLElement;
@@ -114,40 +115,6 @@ export class FomeprintEditor {
     }
   };
 
-  private getPaperAspectRatio(): number {
-    const ratio = Number(
-      DataStore.getInstance().getStore("fomeprint.paperAspectRatio"),
-    );
-    if (!Number.isFinite(ratio) || ratio <= 0) {
-      return 1;
-    }
-    return ratio;
-  }
-
-  private fitCanvasToViewport = () => {
-    const aspectRatio = this.getPaperAspectRatio();
-    const { width, height } = getViewportFittedSize(aspectRatio);
-
-    this.canvasContainer.style.width = width + "px";
-    this.canvasContainer.style.height = height + "px";
-
-    const state = DataStore.getInstance().getStore("editorScene") as
-      | SceneState
-      | undefined;
-    if (state && (state.width !== width || state.height !== height)) {
-      DataStore.getInstance().setStore("editorScene", {
-        ...state,
-        width,
-        height,
-      });
-    }
-
-    const application = DataStore.getInstance().getStore("application") as
-      | { resize?: () => void }
-      | undefined;
-    application?.resize?.();
-  };
-
   public constructor(
     canvasContainer: HTMLElement,
     topUIContainer: HTMLElement,
@@ -163,14 +130,20 @@ export class FomeprintEditor {
     executeCommand(new NewStateCommand());
     this.updateHistoryStage(this.currentStage(), true);
 
-    this.fitCanvasToViewport();
-
     watchCamera();
     this.canvasContainer.appendChild(
-      RedViewerComponent({
-        sceneState: "editorScene",
-        resizeTo: canvasContainer,
-      }),
+      RedViewerComponent({ sceneState: "editorScene" }),
+    );
+    new PaperPreview(this.canvasContainer);
+    // The guest can choose other paper before there is a canvas.
+    EventDispatcher.getInstance().addEventListener(
+      "application",
+      "update",
+      () => {
+        const { width, height }: SceneState =
+          DataStore.getInstance().getStore("editorScene");
+        executeCommand(new SetSceneSizeCommand(width, height));
+      },
     );
 
     this.topUIContainer.appendChild(
@@ -189,16 +162,6 @@ export class FomeprintEditor {
     } else {
       new GestureManager(this.canvasContainer, "editorScene");
     }
-    window.addEventListener("resize", this.fitCanvasToViewport);
-    // The style sheet, which says how high the picture may be, can come after this.
-    window.addEventListener("load", this.fitCanvasToViewport);
-
-    EventDispatcher.getInstance().addEventListener(
-      "fomeprint.paperAspectRatio",
-      "update",
-      this.fitCanvasToViewport,
-    );
-
     EventDispatcher.getInstance().addEventListener(
       "fomeprint.stage",
       "update",
@@ -207,33 +170,6 @@ export class FomeprintEditor {
 
     window.addEventListener("popstate", this.handlePopState);
 
-    EventDispatcher.getInstance().addEventListener(
-      "editorScene.width",
-      "update",
-      () => {
-        const state = DataStore.getInstance().getStore(
-          "editorScene",
-        ) as SceneState;
-        this.canvasContainer.style.width = state.width + "px";
-        const application = DataStore.getInstance().getStore("application");
-        application.resize();
-        DataStore.getInstance().touchIds("editorScene");
-      },
-    );
-
-    EventDispatcher.getInstance().addEventListener(
-      "editorScene.height",
-      "update",
-      () => {
-        const state = DataStore.getInstance().getStore(
-          "editorScene",
-        ) as SceneState;
-        this.canvasContainer.style.height = state.height + "px";
-        const application = DataStore.getInstance().getStore("application");
-        application.resize();
-        DataStore.getInstance().touchIds("editorScene");
-      },
-    );
     setupStore();
   }
 }

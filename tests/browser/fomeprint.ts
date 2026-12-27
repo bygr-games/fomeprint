@@ -144,6 +144,25 @@ export class Fomeprint {
     return new Picture(parts);
   }
 
+  /** Every dot on the screen: row by row, "#" for black and "." for white. */
+  async dots(): Promise<string[]> {
+    await this.drawsAgain();
+    return this.canvas.evaluate((canvas: HTMLCanvasElement) => {
+      const { width, height } = canvas;
+      const copy = document.createElement("canvas");
+      copy.width = width;
+      copy.height = height;
+      const context = copy.getContext("2d")!;
+      context.drawImage(canvas, 0, 0);
+      const { data } = context.getImageData(0, 0, width, height);
+      return Array.from({ length: height }, (_, y) =>
+        Array.from({ length: width }, (_, x) =>
+          data[(y * width + x) * 4] < 128 ? "#" : ".",
+        ).join(""),
+      );
+    });
+  }
+
   /** Waits until the picture is as it should be. */
   async sees(check: (picture: Picture) => void): Promise<void> {
     await expect(async () => check(await this.picture())).toPass({

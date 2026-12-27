@@ -5,6 +5,10 @@ type LayerWithBoundingBox = {
   boundingBox?: boolean;
 };
 
+/**
+ * Says which layer gets a box around it; see PaperPreview. The component can draw one
+ * too, but in the picture itself, so that is always off, also in files saved earlier.
+ */
 export const syncLayerBoundingBoxesByActiveThingId = (
   activeThingId: unknown,
   sceneStateId: string = "editorScene",
@@ -20,10 +24,14 @@ export const syncLayerBoundingBoxesByActiveThingId = (
   const activeLayerId = Number(activeThingId);
   const hasActiveLayer = Number.isFinite(activeLayerId);
 
+  DataStore.getInstance().setStore(
+    "fomeprint.selectedLayerId",
+    hasActiveLayer ? activeLayerId : null,
+  );
+
   for (const layer of layers) {
-    const nextBoundingBox = hasActiveLayer && layer.id === activeLayerId;
-    if (layer.boundingBox !== nextBoundingBox) {
-      layer.boundingBox = nextBoundingBox;
+    if (layer.boundingBox) {
+      layer.boundingBox = false;
       DataStore.getInstance().touch(`${sceneStateId}.layers.!${layer.id}`);
     }
   }

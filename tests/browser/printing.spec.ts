@@ -7,7 +7,8 @@ import {
   test,
   type Fomeprint,
 } from "./fomeprint";
-import { readPrint } from "./print";
+import { checkerboardScene, gradientScene } from "./known_scenes";
+import { readPrint, type Print } from "./print";
 import {
   photoWasHeldUp,
   pressEagerly,
@@ -86,8 +87,8 @@ test("take a photo, add a sticker, move and turn it, choose paper, print", async
   await app.keepScreenshot("7-printed");
 
   const print = readPrint(await bytesAtPrinter(page));
-  expect(print.widthDots).toBe(384); // the full width of the M110
-  expect(Math.abs(print.heightDots - 384 * (30 / 50))).toBeLessThan(3);
+  // 48 x 28 mm: 1 mm of the paper stays white on each side.
+  expect([print.widthDots, print.heightDots]).toEqual([384, 224]);
   expect(print.before).toEqual([
     ...[0x1b, 0x4e, 0x0d, 5], // speed
     ...[0x1b, 0x4e, 0x04, 13], // density
@@ -100,6 +101,94 @@ test("take a photo, add a sticker, move and turn it, choose paper, print", async
   const sticker = print.picture.light(left);
   expectLight(sticker, { x: 0.3, y: 0.7 });
   expect(sticker.height * 30).toBeGreaterThan(2 * sticker.width * 50);
+});
+
+/** Opens a scene and prints it. Gives the dots on the screen too. */
+async function printScene(
+  app: Fomeprint,
+  scene: string,
+): Promise<Print & { onScreen: string[] }> {
+  await app.openFile("scene.fomeprint.red", scene);
+  await expect(app.button("Stickers")).toBeVisible();
+  await app.button("Next").click();
+  const onScreen = await app.dots();
+  await app.button("Print").click();
+  await isPrinted(app);
+  return { ...readPrint(await bytesAtPrinter(app.page)), onScreen };
+}
+
+test("a checkerboard of single dots is printed exactly, as on the screen", async ({
+  app,
+}) => {
+  await app.open();
+  await app.paper.selectOption("50mm Round");
+  const { rows, onScreen } = await printScene(app, await checkerboardScene(384));
+  const [even, odd] = ["#.".repeat(192), ".#".repeat(192)];
+  expect(rows).toEqual(
+    Array.from({ length: 384 }, (_, y) => (y % 2 === 0 ? even : odd)),
+  );
+  expect(onScreen).toEqual(rows);
+});
+
+test("a wider printer gets a larger picture, with the same sharp dots", async ({
+  app,
+  page,
+}) => {
+  test.skip(app.isPhone); // once is enough
+  await app.open();
+  await page.evaluate(() =>
+    Object.assign(window.pretendBluetooth.printer, { name: "M220" }),
+  );
+  await app.paper.selectOption("60x40");
+  await app.openFile("scene.fomeprint.red", await checkerboardScene(464));
+  await expect(app.button("Stickers")).toBeVisible();
+  await app.button("Next").click();
+  const before = await app.dots();
+  await app.button("Print").click();
+  // Its last command, which feeds the paper.
+  await expect
+    .poll(async () => (await bytesAtPrinter(page)).slice(-3), { timeout: 60_000 })
+    .toEqual([0x1b, 0x4a, 32]);
+
+  // 58 x 38 mm, in the middle of the 72 mm that it prints.
+  const { rows } = readPrint(await bytesAtPrinter(page));
+  const side = ".".repeat(56);
+  const [even, odd] = ["#.".repeat(232), ".#".repeat(232)];
+  expect(rows).toEqual(
+    Array.from(
+      { length: 304 },
+      (_, y) => side + (y % 2 === 0 ? even : odd) + side,
+    ),
+  );
+  expect(before).toHaveLength(256);
+  expect(await app.dots()).toEqual(before); // the screen stays as it was
+});
+
+test("a phone and a computer print the same dots", async ({ app, page }) => {
+  test.skip(app.isPhone); // once is enough
+  const scene = await gradientScene();
+  const prints: string[][] = [];
+  for (const viewport of [
+    { width: 390, height: 664 },
+    { width: 1440, height: 900 },
+  ]) {
+    await page.setViewportSize(viewport);
+    if (prints.length === 0) {
+      await app.open();
+      await app.paper.selectOption("40x30");
+    } else {
+      await page.reload(); // the paper is remembered
+      await expect(app.button("Take photo")).toBeEnabled();
+    }
+    const { rows, onScreen } = await printScene(app, scene);
+    // 304 dots, in the middle of 384.
+    const white = ".".repeat(40);
+    expect(rows).toEqual(onScreen.map((row) => white + row + white));
+    prints.push(rows);
+  }
+  expect(prints[0]).toHaveLength(224);
+  expect(prints[0].join("")).toContain("###...###"); // it has a pattern
+  expect(prints[1]).toEqual(prints[0]);
 });
 
 test("a print as early as possible has the photo", async ({ app, page }) => {

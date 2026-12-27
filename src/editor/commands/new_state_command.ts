@@ -20,7 +20,8 @@ import {
   touchThingsById,
 } from "../helpers/active_helper";
 import { refreshAvailableCameras } from "../managers/camera_manager";
-import { getViewportFittedSize } from "../helpers/viewport_fit";
+import { getChosenPaper } from "../helpers/paper_choice";
+import { layOutPaper } from "../printing/paper_layout";
 import { FireErrorMessageCommand } from "./fomeprint/fire_error_message_command";
 import { readSaved, readSavedNumber } from "../helpers/saved_data";
 import {
@@ -87,15 +88,13 @@ export class NewStateCommand implements ICommand {
     ditheringShader.visible = isDitherMode;
     posterizeShader.visible = !isDitherMode;
 
-    // The chosen paper stays.
-    const fittedSize = getViewportFittedSize(
-      DataStore.getInstance().getStore("fomeprint.paperAspectRatio"),
-    );
+    // The chosen paper stays, also for a scene that was made for other paper.
+    const { width, height } = layOutPaper(getChosenPaper());
 
     const state: SceneState = {
       name: getStartingName(),
-      width: fittedSize.width,
-      height: fittedSize.height,
+      width,
+      height,
       duration: 1,
       layers: [
         BackgroundLayer.getDefaultState("editorScene", "white"),
@@ -141,11 +140,10 @@ export class NewStateCommand implements ICommand {
     touchThingsById(activeThingId);
     DataStore.getInstance().setStore(
       "editorScene",
-      this.payload ? this.payload : state,
+      this.payload ? { ...this.payload, width, height } : state,
     );
     syncLayerBoundingBoxesByActiveThingId(null);
     DataStore.getInstance().setStore("fomeprint.stage", 1);
-    DataStore.getInstance().touch("fomeprint.paperAspectRatio");
   }
   revert(): void {}
 }

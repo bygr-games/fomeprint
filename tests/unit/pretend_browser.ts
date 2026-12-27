@@ -33,5 +33,6 @@ export type PretendWindow = {
   localStorage: PretendStorage;
   innerWidth: number;
   innerHeight: number;
+  devicePixelRatio: number;
   document: { getElementById(id: string): null };
 };

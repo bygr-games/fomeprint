@@ -104,7 +104,7 @@ export class SnapshotCameraToVideoLayerCommand implements ICommand {
       const base64Frame = await capturing;
       await loadPicture(base64Frame);
 
-      // Resizing makes another scene of the same layers, and a reset other layers.
+      // A reset makes another scene, of other layers.
       sceneState = DataStore.getInstance().getStore(
         this.sceneStateId,
       ) as SceneState;

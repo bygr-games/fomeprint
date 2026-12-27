@@ -40,7 +40,7 @@ export function noise(width: number, height: number): Picture {
   return picture(width, height, () => [next(), next(), next(), next()]);
 }
 
-/** Stands in for the browser's scaling: takes the nearest pixel. */
+/** Takes the nearest pixel. */
 export function scale(source: Picture, width: number, height: number): Picture {
   return picture(width, height, (x, y) => {
     const sx = Math.floor((x * source.width) / width);

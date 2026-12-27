@@ -7,6 +7,8 @@ import {
 } from "../../src/editor/helpers/paper_choice";
 import { NewStateCommand } from "../../src/editor/commands/new_state_command";
 import { PAPER_SIZES } from "../../src/editor/helpers/paper_helper";
+import { getDotSizeOnScreen } from "../../src/editor/helpers/viewport_fit";
+import { layOutPaper } from "../../src/editor/printing/paper_layout";
 import { executeCommand } from "../../src/ktu/helpers/commands_manager";
 
 const app = pretendAppForEachTest();
@@ -14,39 +16,55 @@ const app = pretendAppForEachTest();
 const selectedInMenu = () =>
   PAPER_SIZES.map(({ value }) => value).filter(isPaperSelected);
 
-describe("the shape on the screen matches the paper's millimetres", () => {
+describe("the scene has the size of the print, whatever the screen", () => {
   const SCREENS = [
-    { name: "phone upright", innerWidth: 390, innerHeight: 844 },
-    { name: "phone on its side", innerWidth: 844, innerHeight: 390 },
+    { innerWidth: 320, innerHeight: 568, devicePixelRatio: 2 },
+    { innerWidth: 390, innerHeight: 844, devicePixelRatio: 3 },
+    { innerWidth: 1440, innerHeight: 900, devicePixelRatio: 1 },
   ];
-
-  for (const paper of PAPER_SIZES) {
-    for (const { name, ...size } of SCREENS) {
-      test(`${paper.label}, ${name}`, () => {
-        Object.assign(app().window, size);
-        app().load();
+  for (const screen of SCREENS) {
+    test(`${screen.innerWidth}x${screen.innerHeight}`, () => {
+      Object.assign(app().window, screen);
+      app().load();
+      for (const paper of PAPER_SIZES) {
         choosePaper(paper.value);
-
-        // As large as fits, to the nearest pixel.
-        const scale = Math.min(
-          size.innerWidth / paper.widthMm,
-          size.innerHeight / paper.heightMm,
-        );
-        expect({
-          width: app().get("editorScene.width"),
-          height: app().get("editorScene.height"),
-        }).toEqual({
-          width: Math.round(paper.widthMm * scale),
-          height: Math.round(paper.heightMm * scale),
-        });
-      });
-    }
+        const { width, height } = layOutPaper(paper);
+        expect(app().get("editorScene.width")).toBe(width);
+        expect(app().get("editorScene.height")).toBe(height);
+      }
+    });
   }
+});
 
-  test("round paper is as wide as it is high", () => {
-    const round = PAPER_SIZES.filter(({ shape }) => shape === "round");
-    expect(round.length).toBeGreaterThan(0);
-    for (const { widthMm, heightMm } of round) expect(widthMm).toBe(heightMm);
+test("round paper is as wide as it is high", () => {
+  const round = PAPER_SIZES.filter(({ shape }) => shape === "round");
+  expect(round.length).toBeGreaterThan(0);
+  for (const { widthMm, heightMm } of round) expect(widthMm).toBe(heightMm);
+});
+
+describe("how large a dot is on the screen", () => {
+  const getDotSize = (
+    screen: [width: number, height: number, pixelsPerCssPixel: number],
+    paper: [width: number, height: number],
+  ) => {
+    const [innerWidth, innerHeight, devicePixelRatio] = screen;
+    Object.assign(app().window, { innerWidth, innerHeight, devicePixelRatio });
+    return getDotSizeOnScreen(...paper);
+  };
+
+  test("a whole number of the screen's pixels, when that costs little", () => {
+    expect(getDotSize([390, 844, 3], [384, 384])).toBe(1);
+    expect(getDotSize([430, 932, 3], [400, 400])).toBe(1);
+    expect(getDotSize([390, 844, 3], [160, 160])).toBeCloseTo(7 / 3);
+  });
+
+  test("or else the paper is as wide as the screen", () => {
+    expect(getDotSize([390, 844, 3], [400, 400]) * 400).toBeCloseTo(390);
+    expect(getDotSize([320, 568, 2], [400, 400]) * 400).toBeCloseTo(320);
+  });
+
+  test("or as high", () => {
+    expect(getDotSize([844, 390, 3], [400, 640]) * 640).toBeCloseTo(390);
   });
 });
 
@@ -64,9 +82,6 @@ test("there is one default, and the app starts with it", () => {
 
   app().load();
   expect(app().get("fomeprint.paperSize")).toBe(defaults[0].value);
-  expect(app().get("fomeprint.paperAspectRatio")).toBe(
-    defaults[0].aspectRatio,
-  );
   expect(selectedInMenu()).toEqual([defaults[0].value]);
 });
 
@@ -80,10 +95,10 @@ describe("the phone remembers its paper", () => {
   // Written out: people have their paper saved under it.
   const KEY = "fomeprint.paperSize";
 
-  const DEFAULT = { value: "50x50", width: 390, height: 390 };
+  const DEFAULT = { value: "50x50", width: 384, height: 384 };
   const SQUARE = DEFAULT;
-  const ROUND = { value: "40mm Round", width: 390, height: 390 };
-  const OBLONG = { value: "50x80", width: 390, height: 624 };
+  const ROUND = { value: "40mm Round", width: 320, height: 320 };
+  const OBLONG = { value: "50x80", width: 384, height: 624 };
 
   const expectPaper = ({ value, width, height }: typeof DEFAULT) => {
     expect(selectedInMenu()).toEqual([value]);
