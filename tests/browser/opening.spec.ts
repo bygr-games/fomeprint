@@ -179,3 +179,47 @@ test("a picture that is opened becomes a sticker", async ({ app }) => {
   await app.button("Stickers").click();
   await expect(app.button("Uploaded 1")).toBeVisible();
 });
+
+test("a full storage is said when a picture is opened at the top", async ({
+  app,
+}) => {
+  const openPicture = async () =>
+    app.openFile("star.svg", await readFile(STICKER), "image/svg+xml");
+  const seesFull = async () => {
+    await expect(app.status).toContainText("the storage is full");
+    await expect(app.status).toBeInViewport({ ratio: 1 });
+    await app.status.click({ trial: true }); // nothing covers it
+    for (const name of ["Stickers", "Delete sticker", "Next"]) {
+      await expect(app.button(name)).toBeEnabled();
+      await expect(app.button(name)).toBeInViewport({ ratio: 1 });
+    }
+  };
+  await app.open();
+  await app.fillStorage();
+
+  await test.step("on the camera screen", async () => {
+    await openPicture();
+    await seesFull();
+    await app.keepScreenshot("opened-and-not-saved");
+  });
+
+  await test.step("on the print screen", async () => {
+    await app.button("Next").click();
+    await expect(app.status).toHaveText(app.nothingToSay);
+    await openPicture();
+    await seesFull();
+  });
+
+  await test.step("on the screen with the stickers", async () => {
+    // A file that can't be used has its own message.
+    await app.openFile("notes.txt", "Buy milk", "text/plain");
+    await seesProblem(app);
+    await openPicture();
+    await seesFull();
+  });
+
+  await app.button("Stickers").click();
+  await expect(app.status).toBeHidden();
+  await app.button("Close sticker store").click();
+  await expect(app.status).toBeHidden();
+});

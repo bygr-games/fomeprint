@@ -157,6 +157,8 @@ class TopUI extends KTUComponent {
     const content = await readPicture(file);
 
     return () => {
+      // First: changing the screen clears its messages.
+      executeCommand(new SetFomeprintStageCommand(2));
       addUploadedSticker(content);
       DataStore.getInstance().setStore(
         "fomeprint.store.selectedCategory",
@@ -164,7 +166,6 @@ class TopUI extends KTUComponent {
       );
       executeCommand(new RemoveCameraLayerCommand());
       executeCommand(new CreateStickerVideoLayerCommand(content));
-      executeCommand(new SetFomeprintStageCommand(2));
     };
   }
 
