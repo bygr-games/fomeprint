@@ -7,7 +7,7 @@ import {
   test,
   type Fomeprint,
 } from "./fomeprint";
-import { checkerboardScene, gradientScene } from "./known_scenes";
+import { blackScene, checkerboardScene, gradientScene } from "./known_scenes";
 import { readPrint, type Print } from "./print";
 import {
   photoWasHeldUp,
@@ -126,12 +126,21 @@ test("a checkerboard of single dots is printed exactly, as on the screen", async
 }) => {
   await app.open();
   await app.paper.selectOption("50mm Round");
-  const { rows, onScreen } = await printScene(app, await checkerboardScene(384));
+  const { rows, onScreen } = await printScene(app, await checkerboardScene(384, 400));
   const [even, odd] = ["#.".repeat(192), ".#".repeat(192)];
   expect(rows).toEqual(
-    Array.from({ length: 384 }, (_, y) => (y % 2 === 0 ? even : odd)),
+    Array.from({ length: 400 }, (_, y) => (y % 2 === 0 ? even : odd)),
   );
   expect(onScreen).toEqual(rows);
+});
+
+test("a black picture on 50 mm round paper is black from the first row to the last", async ({
+  app,
+}) => {
+  await app.open();
+  await app.paper.selectOption("50mm Round");
+  const { rows } = await printScene(app, await blackScene());
+  expect(rows).toEqual(Array(400).fill("#".repeat(384)));
 });
 
 test("a wider printer gets a larger picture, with the same sharp dots", async ({

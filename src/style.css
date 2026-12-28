@@ -127,7 +127,7 @@ textarea {
   display: block;
 }
 
-/* The paper. PaperPreview sets its size, and the place of the picture on it. */
+/* The paper. PaperPreview sets its size, and the places of the picture and the circle. */
 #canvasContainer {
   position: relative;
   overflow: hidden;
@@ -161,7 +161,10 @@ textarea {
 #canvasContainer.is-round .picture-cover::before {
   content: "";
   position: absolute;
-  inset: 0;
+  left: var(--circle-left);
+  top: var(--circle-top);
+  width: var(--circle-size);
+  height: var(--circle-size);
   border-radius: 50%;
   box-shadow: 0 0 0 100vmax
     color-mix(in srgb, var(--third-color-darker) 85%, transparent);

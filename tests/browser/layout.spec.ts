@@ -202,6 +202,34 @@ test("the picture stays right when the window changes", async ({
   }
 });
 
+/** In dots of the printer: 1 mm of the picture is above the largest sticker, and below. */
+const ROUND_PAPERS = [
+  { paper: "40mm Round", width: 320, height: 320, top: 0 },
+  { paper: "50mm Round", width: 384, height: 400, top: 8 },
+];
+
+for (const { paper, width, height, top } of ROUND_PAPERS) {
+  test(`${paper}: the circle is where the sticker is`, async ({ app, page }) => {
+    await app.open();
+    await app.takePhoto(); // on square paper
+    await app.button("Next").click();
+    await app.keepScreenshot("print-50x50");
+    await app.paper.selectOption(paper);
+    await app.keepScreenshot(`print-${paper.replace(" ", "-")}`);
+
+    const picture = (await app.canvas.boundingBox())!;
+    const dot = picture.width / width;
+    expect(picture.height / dot).toBeCloseTo(height, 0);
+    const circle = await page.locator(".picture-cover").evaluate((cover) => {
+      const style = getComputedStyle(cover, "::before");
+      return [style.left, style.top, style.width, style.height].map(parseFloat);
+    });
+    [0, top, width, width].forEach((dots, i) =>
+      expect(circle[i] / dot).toBeCloseTo(dots, 0),
+    );
+  });
+}
+
 test.describe("on a computer", () => {
   test.use({ viewport: COMPUTERS[0] });
 

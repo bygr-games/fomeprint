@@ -121,11 +121,17 @@ function makeScene(
 }
 
 /** Black and white squares of one dot, for a picture of this many dots. */
-export const checkerboardScene = async (size: number): Promise<string> =>
+export const checkerboardScene = async (
+  width: number,
+  height = width,
+): Promise<string> =>
   makeScene(
-    await makePhoto(size, size, (x, y) => ((x + y) % 2 === 0 ? 0 : 255)),
+    await makePhoto(width, height, (x, y) => ((x + y) % 2 === 0 ? 0 : 255)),
     1,
   );
+
+export const blackScene = async (): Promise<string> =>
+  makeScene(await makePhoto(800, 600, () => 0), 3);
 
 /** From black to white, with the usual coarseness. */
 export const gradientScene = async (): Promise<string> =>

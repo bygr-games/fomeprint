@@ -39,11 +39,10 @@ export class PaperPreview {
   }
 
   private readonly fit = (): void => {
-    const paper = getChosenPaper();
-    const layout = layOutPaper(paper);
-    const isRound = paper.shape === "round";
-    // Of round paper, only the sticker shows, and not the backing around it.
-    const shown = isRound
+    const layout = layOutPaper(getChosenPaper());
+    const { circle } = layout;
+    // Of round paper, only the picture shows, and not the backing beside it.
+    const shown = circle
       ? { width: layout.width, height: layout.height, left: 0, top: 0 }
       : {
           width: layout.labelWidth,
@@ -54,7 +53,7 @@ export class PaperPreview {
     const dot = getDotSizeOnScreen(shown.width, shown.height);
 
     const { classList, style } = this.container;
-    classList.toggle("is-round", isRound);
+    classList.toggle("is-round", !!circle);
     // Below its own size, crisp would mean leaving dots out.
     classList.toggle("is-crisp", dot * (window.devicePixelRatio || 1) >= 1);
     style.width = `${shown.width * dot}px`;
@@ -63,6 +62,11 @@ export class PaperPreview {
     style.setProperty("--picture-top", `${shown.top * dot}px`);
     style.setProperty("--picture-width", `${layout.width * dot}px`);
     style.setProperty("--picture-height", `${layout.height * dot}px`);
+    if (circle) {
+      style.setProperty("--circle-left", `${circle.left * dot}px`);
+      style.setProperty("--circle-top", `${circle.top * dot}px`);
+      style.setProperty("--circle-size", `${circle.size * dot}px`);
+    }
   };
 
   private readonly followSelection = (): void => {

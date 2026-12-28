@@ -39,7 +39,7 @@ async function hasPaper(
       const box = await app.canvas.boundingBox();
       return box ? box.width / box.height : 0;
     })
-    .toBeCloseTo(shape, 1);
+    .toBeCloseTo(shape, 2);
 }
 
 test("download gives the picture as it was on the screen", async ({ app }) => {
@@ -104,7 +104,7 @@ test("the paper menu keeps showing the chosen paper", async ({
 });
 
 const SQUARE = { paper: "50x50", shape: 1, disc: DISC };
-const ROUND = { paper: "50mm Round", shape: 1, disc: DISC };
+const ROUND = { paper: "50mm Round", shape: 384 / 400, disc: DISC };
 const OBLONG = {
   paper: "50x30",
   shape: 48 / 28, // without the white edge
@@ -151,7 +151,7 @@ for (const [mine, theirs] of [
 
     const [picture] = await download(app);
     const { width, height } = await sharp(await picture.path()).metadata();
-    expect(width / height).toBeCloseTo(mine.shape, 1);
+    expect(width / height).toBeCloseTo(mine.shape, 2);
   });
 }
 

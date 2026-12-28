@@ -18,16 +18,20 @@ export type PaperLayout = {
   top: number;
   labelWidth: number;
   labelHeight: number;
+  /** Of round paper: where the sticker is on the picture. The rest is cut off. */
+  circle?: { left: number; top: number; size: number };
 };
 
 function getPictureSize(
-  { shape, circleMm, widthMm, heightMm }: PaperSizeOption,
+  { shape, widthMm, heightMm }: PaperSizeOption,
   printerWidth: number,
 ): { width: number; height: number } {
   if (shape === "round") {
-    // Over the edge, without a white one.
-    const size = Math.min((circleMm ?? widthMm) * DOTS_PER_MM, printerWidth);
-    return { width: size, height: size };
+    // The whole label, over the edge of the sticker, as far as the printer reaches.
+    return {
+      width: Math.min(widthMm * DOTS_PER_MM, printerWidth),
+      height: heightMm * DOTS_PER_MM,
+    };
   }
 
   const width = (widthMm - 2 * WHITE_EDGE_MM) * DOTS_PER_MM;
@@ -37,6 +41,21 @@ function getPictureSize(
   return {
     width: printerWidth,
     height: Math.round((printerWidth * heightMm) / widthMm),
+  };
+}
+
+function placeCircle(
+  { shape, circleMm, widthMm }: PaperSizeOption,
+  picture: { width: number; height: number },
+): PaperLayout["circle"] {
+  if (shape !== "round") {
+    return undefined;
+  }
+  const size = (circleMm ?? widthMm) * DOTS_PER_MM;
+  return {
+    left: (picture.width - size) / 2,
+    top: (picture.height - size) / 2,
+    size,
   };
 }
 
@@ -57,5 +76,6 @@ export function layOutPaper(
     top: top <= WHITE_EDGE_MM * DOTS_PER_MM ? 0 : top,
     labelWidth,
     labelHeight,
+    circle: placeCircle(paper, { width, height }),
   };
 }
