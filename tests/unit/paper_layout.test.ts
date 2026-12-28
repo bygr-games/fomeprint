@@ -46,25 +46,25 @@ describe("the print has the right size and place for its paper", () => {
   // Paper; width and height of the picture; white to its left, within the 384 dots
   // of the M110, and above it.
   const PRINTS: [string, number, number, number, number][] = [
-    ["12x40", 80, 304, 152, 8],
-    ["15x30", 104, 224, 140, 8],
-    ["20x30", 144, 224, 120, 8],
-    ["25x50", 184, 384, 100, 8],
-    ["30x20", 224, 144, 80, 8],
-    ["30x40", 224, 304, 80, 8],
-    ["40x30", 304, 224, 40, 8],
-    ["40x60", 304, 464, 40, 8],
-    ["50x25", 384, 184, 0, 8],
-    ["50x30", 384, 224, 0, 8],
-    ["50x50", 384, 384, 0, 8],
-    ["50x80", 384, 624, 0, 8],
+    ["12x40", 80, 304, 152, 0],
+    ["15x30", 104, 224, 140, 0],
+    ["20x30", 144, 224, 120, 0],
+    ["25x50", 184, 384, 100, 0],
+    ["30x20", 224, 144, 80, 0],
+    ["30x40", 224, 304, 80, 0],
+    ["40x30", 304, 224, 40, 0],
+    ["40x60", 304, 464, 40, 0],
+    ["50x25", 384, 184, 0, 0],
+    ["50x30", 384, 224, 0, 0],
+    ["50x50", 384, 384, 0, 0],
+    ["50x80", 384, 624, 0, 0],
     // Wider than the M110 prints: in the middle of the paper.
     ["60x40", 384, 256, 0, 32],
     // Round: over the edge. The last is a sticker of 48 mm on a label of 50 mm.
     ["20mm Round", 160, 160, 112, 0],
     ["30mm Round", 240, 240, 72, 0],
     ["40mm Round", 320, 320, 32, 0],
-    ["50mm Round", 384, 384, 0, 8],
+    ["50mm Round", 384, 384, 0, 0],
   ];
 
   test("every paper is here", () => {
@@ -84,9 +84,9 @@ describe("the print has the right size and place for its paper", () => {
   }
 
   for (const [value, width, height, left, top] of [
-    ["50x50", 384, 384, 96, 8],
-    ["60x40", 464, 304, 56, 8],
-    ["50mm Round", 384, 384, 96, 8],
+    ["50x50", 384, 384, 96, 0],
+    ["60x40", 464, 304, 56, 0],
+    ["50mm Round", 384, 384, 96, 0],
   ] as const) {
     test(`${value}, on a printer of 72 mm`, async () => {
       const { width: w, height: h, left: l, top: t } = await printBlackOn(value, "M220");

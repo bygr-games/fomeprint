@@ -4,11 +4,8 @@ import { PARTS, Picture } from "./picture";
 
 const PICTURE_COMMAND = [0x1d, 0x76, 0x30, 0x00];
 
-/** The M110 starts at the label's top edge, so the white edge of 1 mm is sent too. */
-const WHITE_ROWS_ABOVE = 8;
-
 export type Print = {
-  /** The size without the white rows above it, but with what is white beside it. */
+  /** The size, with what is white beside the picture. */
   widthDots: number;
   heightDots: number;
   /** Row by row, "#" for each black dot and "." for each white one. */
@@ -28,14 +25,9 @@ export function readPrint(bytes: number[]): Print {
   const [widthLow, widthHigh, heightLow, heightHigh] = bytes.slice(start + 4);
   const widthBytes = widthLow + widthHigh * 256;
   const widthDots = widthBytes * 8;
-  const rowsSent = heightLow + heightHigh * 256;
-  const end = start + 8 + widthBytes * rowsSent;
-  const whiteBytes = WHITE_ROWS_ABOVE * widthBytes;
-  if (bytes.slice(start + 8, start + 8 + whiteBytes).some((byte) => byte)) {
-    throw new Error("The print has no white edge at the top.");
-  }
-  const dots = bytes.slice(start + 8 + whiteBytes, end);
-  const heightDots = rowsSent - WHITE_ROWS_ABOVE;
+  const heightDots = heightLow + heightHigh * 256;
+  const end = start + 8 + widthBytes * heightDots;
+  const dots = bytes.slice(start + 8, end);
 
   const isBlack = (x: number, y: number) =>
     (dots[y * widthBytes + (x >> 3)] & (0x80 >> (x & 7))) !== 0;

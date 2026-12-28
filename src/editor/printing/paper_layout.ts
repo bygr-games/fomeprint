@@ -47,11 +47,14 @@ export function layOutPaper(
   const { width, height } = getPictureSize(paper, printerWidth);
   const labelWidth = paper.widthMm * DOTS_PER_MM;
   const labelHeight = paper.heightMm * DOTS_PER_MM;
+  const top = Math.floor((labelHeight - height) / 2);
   return {
     width,
     height,
     left: Math.floor((labelWidth - width) / 2),
-    top: Math.floor((labelHeight - height) / 2),
+    // Without the white edge on top: white rows there make the print longer, and it has
+    // to end before the gap between the labels.
+    top: top <= WHITE_EDGE_MM * DOTS_PER_MM ? 0 : top,
     labelWidth,
     labelHeight,
   };

@@ -91,7 +91,7 @@ test("take a photo, add a sticker, move and turn it, choose paper, print", async
   await app.keepScreenshot("7-printed");
 
   const print = readPrint(await bytesAtPrinter(page));
-  // 48 x 28 mm: 1 mm of the paper stays white on each side.
+  // 48 x 28 mm: 1 mm of the paper stays white on the left and right, and 2 mm below.
   expect([print.widthDots, print.heightDots]).toEqual([384, 224]);
   expect(print.before).toEqual([
     ...[0x1b, 0x4e, 0x0d, 5], // speed
@@ -415,19 +415,19 @@ test("three prints in a row, with a printer that says it stopped: all are whole,
     const { printer } = window.pretendBluetooth;
     printer.printMs = 1000;
     printer.onWrite = () => {
-      if (printer.writes.length % 152 === 100) printer.say(0xff01, [0x1a, 0x0b, 0xb8]);
+      if (printer.writes.length % 149 === 100) printer.say(0xff01, [0x1a, 0x0b, 0xb8]);
     };
   });
   for (let sticker = 1; sticker <= 3; sticker++) {
     await app.button("Print").click();
-    await expect(app.log).toContainText(`Print ${sticker}: 392 rows`, {
+    await expect(app.log).toContainText(`Print ${sticker}: 384 rows`, {
       timeout: 60_000,
     });
     await expect(app.status).toHaveText("Printed. Take your sticker!");
     expect(await countStickers(page)).toBe(sticker);
   }
   await expect(app.log).toContainText("sending with response");
-  await expect(app.log).toContainText("Pieces: 147 of 147 sent, 0 confirmed");
+  await expect(app.log).toContainText("Pieces: 144 of 144 sent, 0 confirmed");
   await expect(app.log).toContainText("ff01: 1a 0b b8 at");
   await app.log.locator(".error-message").last().scrollIntoViewIfNeeded();
   await app.keepScreenshot("log-of-prints");

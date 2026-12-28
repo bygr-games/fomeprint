@@ -7,9 +7,10 @@ import { layOutPaper } from "../printing/paper_layout";
 type RuntimeLayer = { id: number; mainSprite?: Sprite };
 
 /**
- * Shows the picture on its paper, as large as the screen allows: with its white edge, or
- * dimmed where it is outside a round sticker. The box around what the guest selected is
- * drawn here and not by the component, as it isn't printed and would get large dots too.
+ * Shows the picture on its paper, as large as the screen allows: with what stays white
+ * around it, or dimmed where it is outside a round sticker. The box around what the
+ * guest selected is drawn here and not by the component, as it isn't printed and would
+ * get large dots too.
  */
 export class PaperPreview {
   /** Covers the picture exactly; see the style sheet. */
